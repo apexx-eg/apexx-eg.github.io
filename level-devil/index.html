@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#14121c">
+<title>Level Shaitan — لعبة الغش</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;background:#14121c;color:#f4f1ff;
+    font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;
+    -webkit-user-select:none;user-select:none;touch-action:none;overscroll-behavior:none}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  #stage{position:relative;background:#14121c;box-shadow:0 0 0 1px #2a2540}
+  canvas{display:block;width:100%;height:100%;image-rendering:auto}
+  /* HUD */
+  #hud{position:absolute;top:0;right:0;left:0;display:flex;gap:8px;justify-content:space-between;
+    padding:6px 10px;font-size:12px;font-weight:700;letter-spacing:.2px;pointer-events:none;
+    color:#cfc6ff;text-shadow:0 1px 0 #000a}
+  #hud .chip{background:#1e1a2c;border:1px solid #332c4d;border-radius:999px;padding:2px 9px;direction:ltr}
+  /* touch */
+  #touch{position:absolute;inset:0;display:none;pointer-events:none}
+  #touch.on{display:block}
+  .btn{position:absolute;bottom:14px;width:64px;height:64px;border-radius:50%;
+    background:#2a2440cc;border:2px solid #4b4070;color:#efe9ff;font-size:26px;line-height:60px;
+    text-align:center;pointer-events:auto;touch-action:none;font-weight:700}
+  .btn:active,.btn.hit{background:#5b46a8;border-color:#8b76e0;transform:scale(.95)}
+  #bL{left:14px}
+  #bR{left:92px}
+  #bJ{right:16px;width:82px;height:82px;line-height:76px;font-size:20px;bottom:20px}
+  /* overlays */
+  .screen{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;
+    gap:12px;padding:18px;text-align:center;background:#14121cf2;z-index:5}
+  .screen.show{display:flex}
+  .screen h1{font-size:clamp(22px,7vw,34px);letter-spacing:.5px;color:#fff}
+  .screen h1 span{color:#ff5d7a}
+  .screen p{font-size:13px;color:#b9b0dd;line-height:1.6;max-width:340px}
+  .big{background:#ff5d7a;color:#1a0f16;border:0;border-radius:12px;padding:12px 26px;
+    font-size:17px;font-weight:800;font-family:inherit;cursor:pointer;box-shadow:0 4px 0 #a3273f}
+  .big:active{transform:translateY(2px);box-shadow:0 2px 0 #a3273f}
+  .ghost{background:#241f36;color:#ded5ff;border:1px solid #433a66;border-radius:12px;
+    padding:9px 16px;font-size:14px;font-family:inherit;cursor:pointer}
+  #grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;width:100%;max-width:320px}
+  #grid button{aspect-ratio:1;border-radius:12px;border:1px solid #433a66;background:#241f36;
+    color:#efe9ff;font-size:16px;font-weight:800;font-family:inherit;cursor:pointer;position:relative}
+  #grid button.done{border-color:#4be0a0;color:#4be0a0}
+  #grid button.lock{opacity:.35}
+  #grid small{position:absolute;bottom:3px;left:0;right:0;font-size:8px;font-weight:600;color:#8d84b5}
+  .credit{font-size:11px;color:#8d84b5;letter-spacing:.4px;direction:ltr}
+  #toast{position:absolute;top:38%;left:0;right:0;text-align:center;font-size:20px;font-weight:800;
+    color:#ffd166;pointer-events:none;opacity:0;transition:opacity .12s;z-index:4;text-shadow:0 2px 0 #000}
+  #toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <canvas id="cv" width="480" height="270"></canvas>
+  <div id="hud">
+    <div class="chip" id="hL">LV 1/10</div>
+    <div class="chip" id="hD">☠ 0</div>
+    <div class="chip" id="hB">★ --</div>
+  </div>
+  <div id="touch">
+    <div class="btn" id="bL" data-k="left">◀</div>
+    <div class="btn" id="bR" data-k="right">▶</div>
+    <div class="btn" id="bJ" data-k="jump">قفز</div>
+  </div>
+  <div id="toast"></div>
+
+  <div class="screen show" id="scStart">
+    <h1>Level <span>Shaitan</span></h1>
+    <p>المستوى بيغش فيك. الأرضية بتغيب، الشوك بيطلع، والباب بيهرب.<br>كمّل الـ١٠ مستويات لو تقدر.</p>
+    <button class="big" id="btnPlay">ابدأ</button>
+    <button class="ghost" id="btnLevels">المستويات</button>
+    <div class="credit">By: Abdo Shaban</div>
+  </div>
+
+  <div class="screen" id="scLevels">
+    <h1>المستويات</h1>
+    <div id="grid"></div>
+    <button class="ghost" id="btnBack">رجوع</button>
+  </div>
+
+  <div class="screen" id="scWin">
+    <h1>خلصت اللعبة <span>🎉</span></h1>
+    <p id="winTxt"></p>
+    <button class="big" id="btnAgain">العب تاني</button>
+    <div class="credit">By: Abdo Shaban</div>
+  </div>
+</div></div>
+<script>
+/*CORE_START*/
+var LW = 480, LH = 270, FLOOR = 222;
+var GRAV = 1500, JUMPV = -430, SPD = 145, MAXFALL = 780, PW = 12, PH = 16;
+
+function ent(a) {
+  var e = { k: a[0], x: a[1], y: a[2], w: a[3], h: a[4], on: 1, t: 0, dead: 0 };
+  var o = a[5];
+  if (o) for (var p in o) e[p] = o[p];
+  return e;
+}
+function lvl(name, hint, sp, door, e, tr) {
+  return { name: name, hint: hint, sp: sp, door: door, e: e, tr: tr || [] };
+}
+
+var LEVELS = [
+  lvl('أرضية بتغيب', 'امشي عادي... مفيش حاجة 😌', [26, 190], [440, 194], [
+    ['solid', 0, 222, 480, 48],
+    ['cr', 190, 222, 64, 48]
+  ]),
+
+  lvl('شوك بيطلع', 'خد بالك من الأرض', [26, 190], [440, 194], [
+    ['solid', 0, 222, 480, 48],
+    ['sp', 200, 206, 46, 16, { on: 0, rise: 0.24 }]
+  ], [[118, [['on', 1]]]]),
+
+  lvl('سقف بيقع', 'بص فوق قبل ما تجري', [26, 190], [440, 194], [
+    ['solid', 0, 222, 480, 48],
+    ['drp', 296, -70, 60, 44, { on: 0 }]
+  ], [[236, [['on', 1]]]]),
+
+  lvl('الباب بيهرب', 'الباب مش هيستناك', [26, 190], [290, 194], [
+    ['solid', 0, 222, 480, 48],
+    ['cr', 236, 222, 52, 48]
+  ], [[188, [['door', 388]]], [320, [['door', 448], ['say', 'لسه بيهرب 😈']]]]),
+
+  lvl('بلاتفورم بيغدر', 'اركب واقفز بسرعة', [26, 190], [430, 194], [
+    ['solid', 0, 222, 118, 48],
+    ['solid', 396, 222, 84, 48],
+    ['sp', 118, 246, 278, 24],
+    ['mov', 122, 184, 52, 12, { range: 218, spd: 58, greedy: 1, wait: 1 }]
+  ]),
+
+  lvl('حيطة بتحشر', 'اجري ومتبصش ورا', [26, 190], [446, 194], [
+    ['solid', 0, 222, 480, 48],
+    ['wall', -46, 0, 26, 222, { on: 0, vx: 58 }],
+    ['cr', 250, 222, 56, 48]
+  ], [[130, [['on', 1], ['say', 'اجري! 🏃']]]]),
+
+  lvl('باب مزيّف', 'متثقش في الباب', [26, 190], [286, 194, 1], [
+    ['solid', 0, 222, 480, 48],
+    ['solid', 372, 176, 108, 12],
+    ['sp', 286, 206, 60, 16, { on: 0, rise: 0.18 }]
+  ], []),
+
+  lvl('شوك بيتبع', 'متوقفش', [26, 190], [452, 194], [
+    ['solid', 0, 222, 480, 48],
+    ['sp', 138, 206, 34, 16, { on: 0, rise: 0.3 }],
+    ['sp', 250, 206, 34, 16, { on: 0, rise: 0.3 }],
+    ['sp', 352, 206, 34, 16, { on: 0, rise: 0.3 }]
+  ], [[70, [['on', 1]]], [182, [['on', 2]]], [286, [['on', 3]]]]),
+
+  lvl('كل حاجة', 'كله مع بعض', [26, 190], [446, 194], [
+    ['solid', 0, 222, 152, 48],
+    ['cr', 152, 222, 56, 48],
+    ['solid', 208, 222, 272, 48],
+    ['sp', 300, 206, 44, 16, { on: 0, rise: 0.26 }],
+    ['drp', 380, -60, 54, 52, { on: 0 }],
+    ['sp', 208, 240, 92, 30]
+  ], [[124, [['on', 3]]], [352, [['on', 4]]]]),
+
+  lvl('الشيطان', 'بالتوفيق 😈', [26, 190], [446, 194], [
+    ['solid', 0, 222, 480, 48],
+    ['cr', 168, 222, 52, 48],
+    ['sp', 268, 206, 40, 16, { on: 0, rise: 0.22 }],
+    ['wall', -46, 0, 24, 222, { on: 0, vx: 74 }],
+    ['drp', 352, -60, 50, 48, { on: 0 }]
+  ], [[120, [['on', 3], ['say', 'الحيطة جاية! 🏃']]], [196, [['on', 2]]], [318, [['on', 4]]]])
+];
+function isSolid(e) {
+  if (e.k === 'solid') return 1;
+  if (e.k === 'mov') return e.on && !e.fall ? 1 : 0;
+  if (e.k === 'cr' || e.k === 'blk') return e.on ? 1 : 0;
+  if (e.k === 'drp') return e.land ? 1 : 0;
+  return 0;
+}
+function hit(a, b, pad) {
+  pad = pad || 0;
+  return a.x + pad < b.x + b.w && a.x + a.w - pad > b.x && a.y + pad < b.y + b.h && a.y + a.h - pad > b.y;
+}
+function newState(li) {
+  var s = { li: li, deaths: 0, won: 0, t: 0, msg: '', msgT: 0, shake: 0, p: {} };
+  resetLevel(s);
+  return s;
+}
+function resetLevel(s) {
+  var L = LEVELS[s.li], p = s.p;
+  s.ents = L.e.map(ent);
+  for (var i = 0; i < s.ents.length; i++) if (s.ents[i].k === 'mov') { s.ents[i].x0 = s.ents[i].x; s.ents[i].dir = 1; }
+  s.door = { x: L.door[0], y: L.door[1], w: 20, h: 28, fake: L.door[2] || 0 };
+  s.tr = L.tr.map(function (t) { return { x: t[0], a: t[1], fired: 0 }; });
+  p.w = PW; p.h = PH;
+  p.x = L.sp[0]; p.y = L.sp[1]; p.vx = 0; p.vy = 0; p.g = 0; p.coy = 0; p.buf = 0; p.pj = 0;
+  p.dead = 0; p.dt = 0; p.face = 1; p.onMov = -1;
+  s.t = 0; s.msg = L.hint; s.msgT = 2.2;
+}
+function die(s) {
+  var p = s.p;
+  if (p.dead || s.won) return;
+  p.dead = 1; p.dt = 0.2; s.deaths++; s.shake = 1;
+}
+
+function step(s, inp, dt) {
+  s.t += dt;
+  if (s.msgT > 0) s.msgT -= dt;
+  if (s.shake > 0) s.shake = Math.max(0, s.shake - dt * 4);
+  if (s.won) return s;
+  var p = s.p, i, e, ents = s.ents;
+
+  if (p.dead) { p.dt -= dt; if (p.dt <= 0) resetLevel(s); return s; }
+
+  // ---- world ----
+  for (i = 0; i < ents.length; i++) {
+    e = ents[i];
+    if (e.k === 'mov' && e.on) {
+      e.px = e.x;
+      if (e.fall) { e.y += 560 * dt; if (e.y > LH + 90) e.on = 0; }
+      else if (e.wait && !e.moving && s.p.onMov !== i) { /* waits for a rider */ }
+      else {
+        e.moving = 1;
+        e.x += e.spd * e.dir * dt;
+        if (e.x > e.x0 + e.range) { e.x = e.x0 + e.range; e.dir = -1; }
+        if (e.x < e.x0) { e.x = e.x0; e.dir = 1; }
+        if (e.greedy && e.x >= e.x0 + e.range - 1) { e.t += dt; if (e.t > 0.4) e.fall = 1; }
+      }
+    } else if (e.k === 'cr') {
+      if (e.on) {
+        if (e.t > 0) { e.t -= dt; if (e.t <= 0) { e.on = 0; e.rt = 1.8; e.t = 0; } }
+      } else { e.rt -= dt; if (e.rt <= 0) e.on = 1; }
+    } else if (e.k === 'sp') {
+      if (e.on && e.t < e.rise) e.t = Math.min(e.rise, e.t + dt);
+    } else if (e.k === 'drp') {
+      if (e.on && !e.land) {
+        e.vy = (e.vy || 0) + GRAV * dt;
+        var py = e.y;
+        e.y += e.vy * dt;
+        for (var j = 0; j < ents.length; j++) {
+          var o = ents[j];
+          if (o === e || !isSolid(o)) continue;
+          if (e.x + e.w > o.x && e.x < o.x + o.w && e.y + e.h >= o.y && py + e.h <= o.y + 2) {
+            e.y = o.y - e.h; e.land = 1; e.vy = 0; break;
+          }
+        }
+        if (!e.land && e.y + e.h >= FLOOR) { e.y = FLOOR - e.h; e.land = 1; e.vy = 0; }
+        if (!e.land && hit(e, p, 1)) die(s);
+      }
+    } else if (e.k === 'wall' && e.on) {
+      e.x += e.vx * dt;
+    }
+  }
+
+  // ---- triggers ----
+  for (i = 0; i < s.tr.length; i++) {
+    var tr = s.tr[i];
+    if (!tr.fired && p.x > tr.x) {
+      tr.fired = 1;
+      for (var k = 0; k < tr.a.length; k++) {
+        var act = tr.a[k];
+        if (act[0] === 'on') { ents[act[1]].on = 1; ents[act[1]].t = 0; }
+        else if (act[0] === 'off') ents[act[1]].on = 0;
+        else if (act[0] === 'door') { s.door.x = act[1]; s.door.y = s.door.y; }
+        else if (act[0] === 'say') { s.msg = act[1]; s.msgT = 1.6; }
+      }
+    }
+  }
+
+  // ---- input & physics ----
+  var tx = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+  p.vx = tx * SPD;
+  if (tx) p.face = tx;
+  if (inp.jump && !p.pj) p.buf = 0.1;
+  p.pj = inp.jump ? 1 : 0;
+  if (p.buf > 0) p.buf -= dt;
+  if (p.coy > 0) p.coy -= dt;
+  if (p.buf > 0 && (p.g || p.coy > 0)) { p.vy = JUMPV; p.buf = 0; p.coy = 0; p.g = 0; }
+  if (!inp.jump && p.vy < -170) p.vy = -170;
+  p.vy = Math.min(MAXFALL, p.vy + GRAV * dt);
+
+  // ride moving platform
+  if (p.onMov >= 0 && p.g) { e = ents[p.onMov]; if (e && e.k === 'mov' && e.px != null) p.x += e.x - e.px; }
+
+  // horizontal
+  p.x += p.vx * dt;
+  if (p.x < 0) p.x = 0;
+  if (p.x + PW > LW) p.x = LW - PW;
+  for (i = 0; i < ents.length; i++) {
+    e = ents[i]; if (!isSolid(e)) continue;
+    if (hit(p, e)) { if (p.vx > 0) p.x = e.x - PW; else if (p.vx < 0) p.x = e.x + e.w; }
+  }
+
+  // vertical
+  p.y += p.vy * dt;
+  p.g = 0; p.onMov = -1;
+  for (i = 0; i < ents.length; i++) {
+    e = ents[i]; if (!isSolid(e)) continue;
+    if (hit(p, e)) {
+      if (p.vy > 0) {
+        p.y = e.y - PH; p.vy = 0; p.g = 1;
+        if (e.k === 'mov') p.onMov = i;
+        if (e.k === 'cr' && e.on && e.t === 0) e.t = 0.35;
+      } else if (p.vy < 0) { p.y = e.y + e.h; p.vy = 0; }
+    }
+  }
+  if (p.g) p.coy = 0.09;
+
+  // ---- hazards ----
+  for (i = 0; i < ents.length; i++) {
+    e = ents[i];
+    if (e.k === 'sp' && e.on && e.t >= e.rise * 0.5) {
+      var rh = e.h * Math.min(1, e.t / e.rise);
+      if (hit(p, { x: e.x, y: e.y + e.h - rh, w: e.w, h: rh }, 2)) die(s);
+    } else if (e.k === 'wall' && e.on && hit(p, e, 1)) die(s);
+  }
+  if (p.y > LH + 30) die(s);
+
+  // ---- door ----
+  if (hit(p, s.door, 0)) {
+    if (s.door.fake) {
+      s.door.fake = 0; s.door.x = 430; s.door.y = 148;
+      p.x = LEVELS[s.li].sp[0]; p.y = LEVELS[s.li].sp[1]; p.vy = 0; p.vx = 0;
+      for (i = 0; i < ents.length; i++) if (ents[i].k === 'sp') { ents[i].on = 1; ents[i].t = ents[i].rise; }
+      s.msg = 'الباب ده مزيّف 😈'; s.msgT = 1.8; s.shake = 1;
+    } else s.won = 1;
+  }
+  return s;
+}
+
+/*CORE_END*/
+var COL = {
+  bg: '#171428', dot: '#241f3d', rock: '#2c2545', rockTop: '#7b6bb5',
+  cr: '#6b5426', crTop: '#e0b64a', spike: '#ff5d7a', spikeD: '#b33150',
+  blk: '#6b5fb0', blkTop: '#a99bf0', wall: '#8a1f33', wallTop: '#ff8fa3',
+  mov: '#2f7d63', movTop: '#4be0a0', door: '#4be0a0', doorDark: '#1f7a56',
+  hero: '#ffd166', heroD: '#c9922b', eye: '#231a08'
+};
+
+function rr(ctx, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawSpikeRow(ctx, x, y, w, h, rh) {
+  var n = Math.max(1, Math.round(w / 8)), sw = w / n;
+  ctx.beginPath();
+  for (var i = 0; i < n; i++) {
+    ctx.moveTo(x + i * sw, y + h);
+    ctx.lineTo(x + i * sw + sw / 2, y + h - rh);
+    ctx.lineTo(x + (i + 1) * sw, y + h);
+  }
+  ctx.closePath();
+  ctx.fillStyle = COL.spike;
+  ctx.fill();
+  ctx.fillStyle = COL.spikeD;
+  ctx.fillRect(x, y + h - 2, w, 2);
+}
+
+function render(ctx, s) {
+  var t = s.t, i, e;
+  ctx.save();
+  if (s.shake > 0) {
+    var m = s.shake * 3;
+    ctx.translate((Math.random() - 0.5) * m, (Math.random() - 0.5) * m);
+  }
+  ctx.fillStyle = COL.bg;
+  ctx.fillRect(-6, -6, LW + 12, LH + 12);
+
+  // backdrop dots
+  ctx.fillStyle = COL.dot;
+  for (i = 0; i < 12; i++) ctx.fillRect(20 + i * 40, 40 + ((i * 53) % 90), 2, 2);
+
+  // entities
+  for (i = 0; i < s.ents.length; i++) {
+    e = s.ents[i];
+    if (e.k === 'solid') {
+      ctx.fillStyle = COL.rock; ctx.fillRect(e.x, e.y, e.w, e.h);
+      ctx.fillStyle = COL.rockTop; ctx.fillRect(e.x, e.y, e.w, 3);
+    } else if (e.k === 'cr') {
+      if (!e.on) continue;
+      var warn = e.t > 0 ? (Math.sin(t * 40) > 0 ? COL.crTop : COL.cr) : COL.cr;
+      ctx.fillStyle = COL.cr; ctx.fillRect(e.x, e.y, e.w, e.h);
+      ctx.fillStyle = warn; ctx.fillRect(e.x, e.y, e.w, 3);
+      ctx.fillStyle = '#00000033';
+      for (var cx = e.x + 8; cx < e.x + e.w - 4; cx += 12) ctx.fillRect(cx, e.y + 8, 2, e.h - 12);
+    } else if (e.k === 'blk') {
+      if (!e.on) continue;
+      ctx.fillStyle = COL.blk; ctx.fillRect(e.x, e.y, e.w, e.h);
+      ctx.fillStyle = COL.blkTop; ctx.fillRect(e.x, e.y, e.w, 3);
+    } else if (e.k === 'sp') {
+      if (!e.on) continue;
+      var rh = e.h * Math.min(1, e.t / e.rise);
+      if (rh > 0.5) drawSpikeRow(ctx, e.x, e.y + e.h - rh, e.w, rh, rh);
+    } else if (e.k === 'drp') {
+      if (!e.on) continue;
+      ctx.fillStyle = COL.blk; ctx.fillRect(e.x, e.y, e.w, e.h);
+      ctx.fillStyle = COL.blkTop; ctx.fillRect(e.x, e.y, e.w, 3);
+      ctx.fillStyle = '#ffffff22';
+      for (var dy = e.y + 8; dy < e.y + e.h - 4; dy += 10) ctx.fillRect(e.x + 4, dy, e.w - 8, 3);
+    } else if (e.k === 'wall') {
+      if (!e.on) continue;
+      ctx.fillStyle = COL.wall; ctx.fillRect(e.x, e.y, e.w, e.h);
+      ctx.fillStyle = COL.wallTop; ctx.fillRect(e.x + e.w - 3, e.y, 3, e.h);
+      drawSpikeRow(ctx, e.x + e.w - 1, e.y + 10, 10, 8, 8);
+    } else if (e.k === 'mov') {
+      if (!e.on) continue;
+      ctx.fillStyle = COL.mov; ctx.fillRect(e.x, e.y, e.w, e.h);
+      ctx.fillStyle = COL.movTop; ctx.fillRect(e.x, e.y, e.w, 3);
+    }
+  }
+
+  // door
+  var d = s.door;
+  ctx.fillStyle = COL.doorDark;
+  ctx.fillRect(d.x - 3, d.y - 3, d.w + 6, d.h + 3);
+  var glow = 0.55 + 0.25 * Math.sin(t * 4);
+  ctx.fillStyle = 'rgba(75,224,160,' + glow.toFixed(2) + ')';
+  ctx.fillRect(d.x, d.y, d.w, d.h);
+  ctx.fillStyle = '#0f2c22';
+  ctx.fillRect(d.x + 4, d.y + 4, d.w - 8, d.h - 8);
+  ctx.fillStyle = '#ffd166';
+  ctx.fillRect(d.x + d.w - 6, d.y + d.h / 2 - 2, 3, 3);
+
+  // player
+  var p = s.p;
+  if (p.dead) {
+    ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 60);
+  }
+  ctx.fillStyle = p.dead ? COL.spike : COL.hero;
+  rr(ctx, p.x, p.y, PW, PH, 4); ctx.fill();
+  ctx.fillStyle = COL.heroD;
+  ctx.fillRect(p.x + 1, p.y + PH - 3, PW - 2, 2);
+  ctx.fillStyle = COL.eye;
+  var ex = p.face > 0 ? p.x + PW - 7 : p.x + 3;
+  ctx.fillRect(ex, p.y + 4, 2, 3);
+  ctx.fillRect(ex + (p.face > 0 ? -4 : 4), p.y + 4, 2, 3);
+  ctx.globalAlpha = 1;
+
+  ctx.restore();
+}
+var cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+var stage = document.getElementById('stage');
+var touch = document.getElementById('touch'), toastEl = document.getElementById('toast');
+var hudL = document.getElementById('hL'), hudD = document.getElementById('hD'), hudB = document.getElementById('hB');
+var scStart = document.getElementById('scStart'), scLevels = document.getElementById('scLevels'), scWin = document.getElementById('scWin');
+var grid = document.getElementById('grid'), winTxt = document.getElementById('winTxt');
+
+var STEP = 1 / 60;
+var mode = 'menu';
+var cur = 0;
+var state = newState(0);
+var input = { left: 0, right: 0, jump: 0 };
+var prog = loadProg();
+var toastT = 0, lockT = 0;
+
+function loadProg() {
+  try {
+    var o = JSON.parse(localStorage.getItem('ld_prog') || '{}');
+    if (typeof o.unlocked !== 'number') o.unlocked = 1;
+    if (!o.best) o.best = {};
+    return o;
+  } catch (err) { return { unlocked: 1, best: {} }; }
+}
+function saveProg() { try { localStorage.setItem('ld_prog', JSON.stringify(prog)); } catch (err) {} }
+
+function layout() {
+  var W = window.innerWidth, H = window.innerHeight;
+  var k = Math.min(W / LW, H / LH);
+  var w = Math.max(1, Math.round(LW * k)), h = Math.max(1, Math.round(LH * k));
+  stage.style.width = w + 'px';
+  stage.style.height = h + 'px';
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.round(w * dpr);
+  cv.height = Math.round(h * dpr);
+  ctx.setTransform(cv.width / LW, 0, 0, cv.height / LH, 0, 0);
+}
+
+function toast(txt, secs) {
+  toastEl.textContent = txt;
+  toastEl.classList.add('show');
+  toastT = secs || 1.6;
+}
+
+function startLevel(i) {
+  cur = i;
+  state = newState(i);
+  input.left = input.right = input.jump = 0;
+  mode = 'play';
+  lockT = 0.15;
+  scStart.classList.remove('show');
+  scLevels.classList.remove('show');
+  scWin.classList.remove('show');
+  touch.classList.toggle('on', isTouch());
+  syncHud();
+}
+
+function levelDone() {
+  var b = prog.best[cur];
+  if (b == null || state.deaths < b) prog.best[cur] = state.deaths;
+  if (cur + 2 > prog.unlocked) prog.unlocked = Math.min(LEVELS.length, cur + 2);
+  saveProg();
+  if (cur >= LEVELS.length - 1) {
+    mode = 'win';
+    var tot = 0;
+    for (var i = 0; i < LEVELS.length; i++) tot += (prog.best[i] || 0);
+    winTxt.innerHTML = 'خلصت الـ١٠ مستويات.<br>أقل عدد وفيات في المستويات: ' + tot + '<br>المستوى نفسه حاول يغش فيك، وانت كسبت.';
+    scWin.classList.add('show');
+  } else {
+    var next = cur + 1;
+    toast('عدّيت! المستوى ' + (next + 1) + ' ➜', 0.9);
+    state = newState(next);
+    cur = next;
+    lockT = 0.5;
+  }
+}
+
+function syncHud() {
+  hudL.textContent = 'LV ' + (cur + 1) + '/' + LEVELS.length;
+  hudD.textContent = '☠ ' + state.deaths;
+  var b = prog.best[cur];
+  hudB.textContent = '★ ' + (b == null ? '--' : b);
+  if (toastT > 0 && state.msgT <= 0 && state.msg) { /* level hint handled below */ }
+}
+
+function isTouch() {
+  return ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || window.matchMedia('(pointer:coarse)').matches;
+}
+
+// ---- keyboard ----
+var KEY = {
+  ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+  Space: 'jump', ArrowUp: 'jump', KeyW: 'jump', KeyZ: 'jump'
+};
+addEventListener('keydown', function (e) {
+  var k = KEY[e.code];
+  if (!k) return;
+  e.preventDefault();
+  input[k] = 1;
+  if (mode === 'menu' && k === 'jump') startLevel(0);
+  if (mode === 'win' && k === 'jump') { startLevel(0); }
+}, { passive: false });
+addEventListener('keyup', function (e) {
+  var k = KEY[e.code];
+  if (!k) return;
+  e.preventDefault();
+  input[k] = 0;
+}, { passive: false });
+addEventListener('blur', function () { input.left = input.right = input.jump = 0; });
+
+// ---- touch ----
+['bL', 'bR', 'bJ'].forEach(function (id) {
+  var el = document.getElementById(id), k = el.getAttribute('data-k');
+  function down(ev) {
+    ev.preventDefault();
+    input[k] = 1;
+    el.classList.add('hit');
+    if (mode === 'menu' || mode === 'win') startLevel(mode === 'win' ? 0 : 0);
+    if (el.setPointerCapture && ev.pointerId != null) { try { el.setPointerCapture(ev.pointerId); } catch (err) {} }
+  }
+  function up(ev) { ev.preventDefault(); input[k] = 0; el.classList.remove('hit'); }
+  el.addEventListener('pointerdown', down);
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('pointerleave', up);
+  el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+});
+
+// ---- buttons ----
+document.getElementById('btnPlay').addEventListener('click', function () { startLevel(Math.min(prog.unlocked - 1, LEVELS.length - 1)); });
+document.getElementById('btnLevels').addEventListener('click', function () {
+  scStart.classList.remove('show'); scLevels.classList.add('show'); buildGrid();
+});
+document.getElementById('btnBack').addEventListener('click', function () {
+  scLevels.classList.remove('show'); scStart.classList.add('show');
+});
+document.getElementById('btnAgain').addEventListener('click', function () { startLevel(0); });
+
+function buildGrid() {
+  grid.innerHTML = '';
+  for (var i = 0; i < LEVELS.length; i++) {
+    (function (i) {
+      var b = document.createElement('button');
+      var unlocked = i < prog.unlocked;
+      b.textContent = i + 1;
+      if (!unlocked) b.className = 'lock';
+      else if (prog.best[i] != null) b.className = 'done';
+      var sm = document.createElement('small');
+      sm.textContent = unlocked ? (prog.best[i] == null ? '' : prog.best[i] + ' ☠') : '🔒';
+      b.appendChild(sm);
+      b.disabled = !unlocked;
+      b.addEventListener('click', function () { startLevel(i); });
+      grid.appendChild(b);
+    })(i);
+  }
+}
+
+// ---- loop ----
+var acc = 0, last = 0, wasWon = 0;
+function frame(ts) {
+  if (!last) last = ts;
+  var dt = Math.min(0.1, (ts - last) / 1000);
+  last = ts;
+  if (mode === 'play') {
+    if (lockT > 0) { lockT -= dt; }
+    else {
+      acc += dt;
+      var n = 0;
+      while (acc >= STEP && n < 5) { step(state, input, STEP); acc -= STEP; n++; }
+    }
+    if (state.won) levelDone();
+  } else if (mode === 'menu' || mode === 'levels' || mode === 'win') {
+    state.t += dt;
+  }
+  if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastEl.classList.remove('show'); }
+  if (mode === 'play' && state.msgT > 0 && state.msg) {
+    if (toastEl.textContent !== state.msg || !toastEl.classList.contains('show')) {
+      toastEl.textContent = state.msg;
+      toastEl.classList.add('show');
+    }
+  }
+  render(ctx, state);
+  syncHud();
+  requestAnimationFrame(frame);
+}
+
+addEventListener('resize', layout);
+addEventListener('orientationchange', function () { setTimeout(layout, 120); });
+layout();
+if (isTouch()) touch.classList.add('on');
+requestAnimationFrame(frame);
+window.__LD = { LEVELS: LEVELS, newState: newState, step: step, render: render, get state() { return state; }, startLevel: startLevel, get mode() { return mode; } };
+</script>
+</body>
+</html>
