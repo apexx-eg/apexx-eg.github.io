@@ -19,15 +19,18 @@
     color:#cfc6ff;text-shadow:0 1px 0 #000a}
   #hud .chip{background:#1e1a2c;border:1px solid #332c4d;border-radius:999px;padding:2px 9px;direction:ltr}
   /* touch */
-  #touch{position:absolute;inset:0;display:none;pointer-events:none}
+  #touch{position:fixed;inset:0;display:none;pointer-events:none;z-index:6}
   #touch.on{display:block}
-  .btn{position:absolute;bottom:14px;width:64px;height:64px;border-radius:50%;
+  #rot{display:none;position:fixed;bottom:108px;left:0;right:0;text-align:center;
+    font-size:12px;color:#8d84b5;pointer-events:none}
+  @media (orientation:portrait){#rot.show{display:block}}
+  .btn{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));width:64px;height:64px;border-radius:50%;
     background:#2a2440cc;border:2px solid #4b4070;color:#efe9ff;font-size:26px;line-height:60px;
     text-align:center;pointer-events:auto;touch-action:none;font-weight:700}
   .btn:active,.btn.hit{background:#5b46a8;border-color:#8b76e0;transform:scale(.95)}
   #bL{left:14px}
   #bR{left:92px}
-  #bJ{right:16px;width:82px;height:82px;line-height:76px;font-size:20px;bottom:20px}
+  #bJ{right:16px;width:82px;height:82px;line-height:76px;font-size:20px;bottom:calc(20px + env(safe-area-inset-bottom))}
   /* overlays */
   .screen{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;
     gap:12px;padding:18px;text-align:center;background:#14121cf2;z-index:5}
@@ -65,6 +68,7 @@
     <div class="btn" id="bR" data-k="right">▶</div>
     <div class="btn" id="bJ" data-k="jump">قفز</div>
   </div>
+  <div id="rot">لف الموبايل أفقي عشان تشوف أحسن 🔄</div>
   <div id="toast"></div>
 
   <div class="screen show" id="scStart">
@@ -630,7 +634,7 @@ function frame(ts) {
 addEventListener('resize', layout);
 addEventListener('orientationchange', function () { setTimeout(layout, 120); });
 layout();
-if (isTouch()) touch.classList.add('on');
+if (isTouch()) { touch.classList.add('on'); document.getElementById('rot').classList.add('show'); }
 requestAnimationFrame(frame);
 window.__LD = { LEVELS: LEVELS, newState: newState, step: step, render: render, get state() { return state; }, startLevel: startLevel, get mode() { return mode; } };
 </script>
