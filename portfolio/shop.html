@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>قِطعة — ملابس بأسعار في المتناول</title>
+<style>
+  :root{
+    --paper:#f4f2ec;
+    --ink:#0c0c0c;
+    --ink-2:#1a1a1a;
+    --gray:#6f6f6f;
+    --line:#d7d4ca;
+    --red:#e33a26;
+    --acid:#d9f24b;
+    --font:"Noto Kufi Arabic","Noto Sans Arabic","Segoe UI",Tahoma,system-ui,sans-serif;
+    --body:"Noto Sans Arabic","Segoe UI",Tahoma,system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--paper);color:var(--ink);font-family:var(--body);line-height:1.8;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+  a{color:inherit;text-decoration:none}
+  .wrap{width:100%;max-width:1200px;margin:0 auto;padding:0 18px}
+
+  /* ---- ticker ---- */
+  .ticker{background:var(--ink);color:var(--paper);font-size:11px;letter-spacing:2px;padding:7px 0;overflow:hidden;white-space:nowrap;font-weight:600}
+  .ticker .t{display:inline-block;animation:slide 26s linear infinite}
+  @keyframes slide{from{transform:translateX(0)}to{transform:translateX(50%)}}
+  .ticker span{margin:0 18px;opacity:.9}
+  .ticker b{color:var(--acid)}
+
+  /* ---- nav ---- */
+  .nav{position:sticky;top:0;z-index:30;background:rgba(244,242,236,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--ink)}
+  .nav .wrap{height:58px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .logo{font-family:var(--font);font-weight:900;font-size:19px;letter-spacing:-.5px;display:flex;align-items:center;gap:8px}
+  .logo u{text-decoration:none;background:var(--ink);color:var(--paper);padding:1px 6px;border-radius:3px;font-size:12px;font-weight:700;letter-spacing:1px}
+  .nav .links{display:none;gap:24px;font-size:12.5px;font-weight:600;letter-spacing:.5px}
+  .nav .links a:hover{color:var(--red)}
+  .nav .cart{
+    font-size:12px;font-weight:800;border:1.5px solid var(--ink);border-radius:999px;
+    padding:6px 14px;white-space:nowrap;
+  }
+
+  /* ---- hero ---- */
+  .hero{border-bottom:1px solid var(--ink);padding:34px 0 26px;position:relative;overflow:hidden}
+  .hero .wrap{position:relative;z-index:2}
+  .kicker{display:inline-block;font-size:11px;font-weight:800;letter-spacing:2.5px;background:var(--red);color:#fff;padding:5px 12px}
+  h1{
+    font-family:var(--font);font-weight:900;
+    font-size:clamp(46px,16vw,140px);line-height:.92;letter-spacing:-3px;margin-top:16px;
+  }
+  h1 .out{
+    display:block;font-size:.72em;letter-spacing:-1px;
+    -webkit-text-stroke:2px var(--ink);color:transparent;
+  }
+  .hero-row{display:grid;gap:16px;margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
+  .hero-row p{font-size:14.5px;color:#333;max-width:38ch}
+  .hero-tags{display:flex;flex-wrap:wrap;gap:6px}
+  .hero-tags span{font-size:11px;font-weight:700;border:1px solid var(--ink);border-radius:999px;padding:4px 11px;background:#fff}
+
+  /* ---- products ---- */
+  .shop{padding:36px 0 8px}
+  .shop-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-bottom:2px solid var(--ink);padding-bottom:10px;margin-bottom:20px}
+  .shop-head h2{font-family:var(--font);font-size:clamp(20px,5.5vw,30px);font-weight:900;letter-spacing:-.5px}
+  .shop-head span{font-size:12px;color:var(--gray);font-weight:600}
+
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .prod{position:relative;background:#fff;border:1px solid var(--line);overflow:hidden;display:flex;flex-direction:column}
+  .prod.feature{grid-column:1 / -1}
+  .stage{
+    position:relative;aspect-ratio:1/1;display:grid;place-items:center;overflow:hidden;
+    background:linear-gradient(160deg,#efece3,#e5e1d5);
+  }
+  .prod.feature .stage{aspect-ratio:16/10}
+  .stage .shape{width:62%;filter:drop-shadow(0 14px 18px rgba(0,0,0,.18));position:relative;z-index:2}
+  .shape.tee{aspect-ratio:1/1;background:#111;clip-path:polygon(31% 0,43% 7%,57% 7%,69% 0,100% 15%,88% 35%,77% 27%,77% 100%,23% 100%,23% 27%,12% 35%,0 15%)}
+  .shape.hood{aspect-ratio:1/1.05;background:#2f4a3d;clip-path:polygon(34% 4%,50% 0,66% 4%,78% 12%,100% 26%,87% 44%,78% 37%,78% 100%,22% 100%,22% 37%,13% 44%,0 26%,22% 12%)}
+  .shape.pants{aspect-ratio:1/1.1;background:#2b3a55;clip-path:polygon(18% 0,82% 0,88% 100%,58% 100%,50% 42%,42% 100%,12% 100%)}
+  .shape.shirt{aspect-ratio:1/1.05;background:#e8e2d0;clip-path:polygon(30% 0,40% 6%,60% 6%,70% 0,100% 14%,90% 32%,80% 25%,80% 100%,20% 100%,20% 25%,10% 32%,0 14%)}
+  .shape.jacket{aspect-ratio:1/1.05;background:#8d2f22;clip-path:polygon(30% 0,45% 5%,55% 5%,70% 0,100% 16%,88% 38%,79% 31%,79% 100%,21% 100%,21% 31%,12% 38%,0 16%)}
+  .shape.cap{width:56%;aspect-ratio:1.4/1;background:#111;border-radius:100px 100px 12px 12px}
+  .shape.cap:after{content:"";position:absolute;bottom:-6px;right:-26%;width:60%;height:16px;background:#111;border-radius:0 0 40px 8px;transform:rotate(6deg)}
+  .shape.bag{width:46%;aspect-ratio:1/.95;background:#3b3b3b;border-radius:10px 10px 6px 6px}
+  .shape.bag:before{content:"";position:absolute;top:-26%;left:22%;width:56%;height:36%;border:9px solid #3b3b3b;border-bottom:0;border-radius:80px 80px 0 0}
+
+  .badge{
+    position:absolute;top:8px;right:8px;z-index:3;font-size:10px;font-weight:800;letter-spacing:1px;
+    background:var(--acid);color:#101010;padding:3px 8px;
+  }
+  .badge.red{background:var(--red);color:#fff}
+  .idx{
+    position:absolute;bottom:6px;left:8px;z-index:3;font-family:var(--font);
+    font-size:11px;font-weight:800;color:#8b877c;letter-spacing:1px;
+  }
+  .info{padding:10px 11px 13px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:2px;flex:1}
+  .info h3{font-size:13.5px;font-weight:800;line-height:1.4}
+  .info .sizes{font-size:10.5px;color:var(--gray);letter-spacing:.5px}
+  .info .price{margin-top:5px;font-family:var(--font);font-size:14px;font-weight:900;display:flex;align-items:center;gap:5px}
+  .info .price i{font-style:normal;font-size:10px;font-weight:700;color:var(--gray)}
+  .info .price s{font-size:11px;color:#9b978c;font-weight:600}
+  .prod.feature .info{padding:16px 16px 18px}
+  .prod.feature .info h3{font-size:clamp(17px,4.6vw,24px);font-family:var(--font);letter-spacing:-.3px}
+  .prod.feature .info .price{font-size:clamp(16px,4.4vw,22px)}
+
+  /* ---- bands ---- */
+  .band{border-top:1px solid var(--ink);border-bottom:1px solid var(--ink);background:var(--ink);color:var(--paper);padding:34px 0;margin-top:34px}
+  .band-grid{display:grid;gap:20px}
+  .band h2{font-family:var(--font);font-size:clamp(22px,6vw,34px);font-weight:900;letter-spacing:-.5px;line-height:1.25}
+  .band h2 em{font-style:normal;color:var(--acid)}
+  .band p{font-size:13.5px;color:#b9b6ac;margin-top:10px;max-width:42ch}
+  .band ul{list-style:none;display:grid;gap:12px}
+  .band li{font-size:13px;color:#ddd9cf;display:flex;gap:10px;align-items:flex-start;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,.12)}
+  .band li:last-child{border-bottom:0}
+  .band li b{color:var(--acid);font-weight:800;white-space:nowrap;font-size:12px;letter-spacing:.5px;min-width:74px}
+
+  /* ---- contact ---- */
+  .contact{padding:44px 0 30px}
+  .contact h2{font-family:var(--font);font-size:clamp(26px,8vw,48px);font-weight:900;letter-spacing:-1.5px;line-height:1.05}
+  .contact .sub{font-size:14px;color:#3a3a3a;margin-top:10px;max-width:40ch}
+  .contact-row{display:grid;gap:10px;margin-top:22px}
+  .btn{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:16px 18px;font-size:14px;font-weight:800;border:1.5px solid var(--ink);
+    background:var(--paper);transition:background .15s ease,color .15s ease;
+  }
+  .btn b{font-family:var(--font);font-size:11px;letter-spacing:1px;font-weight:800}
+  .btn:hover{background:var(--ink);color:var(--paper)}
+  .btn.dark{background:var(--ink);color:var(--paper)}
+  .btn.dark:hover{background:var(--red);border-color:var(--red)}
+  .btn .num{direction:ltr;font-weight:700;letter-spacing:.5px}
+
+  footer{border-top:1px solid var(--ink);padding:18px 0 30px;font-size:11.5px;color:#4a4a4a}
+  footer .wrap{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+  footer .credit{font-weight:700;color:var(--ink)}
+
+  /* ---- 768 ---- */
+  @media (min-width:768px){
+    .wrap{padding:0 30px}
+    .nav .links{display:flex}
+    .nav .wrap{height:64px}
+    .hero{padding:46px 0 34px}
+    h1{font-size:clamp(72px,12vw,120px)}
+    .hero-row{grid-template-columns:1.1fr .9fr;align-items:end;gap:30px}
+    .grid{grid-template-columns:repeat(3,1fr);gap:16px}
+    .prod.feature{grid-column:span 2}
+    .band-grid{grid-template-columns:1fr 1fr;gap:40px;align-items:start}
+    .contact-row{grid-template-columns:1fr 1fr}
+    .info h3{font-size:14px}
+    .shop{padding:48px 0 8px}
+    .contact{padding:56px 0 36px}
+  }
+  /* ---- 1440 ---- */
+  @media (min-width:1100px){
+    .wrap{padding:0 44px}
+    .hero{padding:64px 0 44px}
+    .hero-grid{display:grid;grid-template-columns:1.35fr .65fr;gap:48px;align-items:end}
+    h1{font-size:112px;margin-top:20px;letter-spacing:-3px}
+    h1 .out{-webkit-text-stroke:3px var(--ink)}
+    .hero-row{grid-template-columns:1fr;margin-top:0;border-top:0;padding-top:0;gap:18px}
+    .grid{grid-template-columns:repeat(4,1fr);gap:18px}
+    .prod.feature{grid-column:span 2;grid-row:span 2}
+    .prod.feature .stage{aspect-ratio:1/1}
+    .band-grid{grid-template-columns:1.2fr .8fr;gap:64px}
+    .band{padding:52px 0}
+    .contact-row{grid-template-columns:1fr 1fr 1fr}
+    .contact{padding:72px 0 48px}
+    .info h3{font-size:15px}
+  }
+</style>
+</head>
+<body>
+
+<div class="ticker"><div class="t">
+  <span>شحن مجاني فوق <b>١٥٠٠ جنيه</b></span>
+  <span>استبدال خلال ١٤ يوم</span>
+  <span>مقاسات من S لـ XXL</span>
+  <span>الدفع عند الاستلام</span>
+  <span>شحن مجاني فوق <b>١٥٠٠ جنيه</b></span>
+  <span>استبدال خلال ١٤ يوم</span>
+  <span>مقاسات من S لـ XXL</span>
+  <span>الدفع عند الاستلام</span>
+</div></div>
+
+<div class="nav">
+  <div class="wrap">
+    <div class="logo">قِطعة <u>QETAA</u></div>
+    <nav class="links">
+      <a href="#shop">المنتجات</a>
+      <a href="#ship">الشحن والاستبدال</a>
+      <a href="#contact">اطلب</a>
+    </nav>
+    <a class="cart" href="#contact">اطلب دلوقتي</a>
+  </div>
+</div>
+
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <span class="kicker">كوليكشن الشتاء ٢٠٢٦</span>
+      <h1>لبس<br>نضيف<span class="out">وسعره معقول</span></h1>
+    </div>
+    <div class="hero-row">
+      <p>
+        قطع أساسية تقدر تلبسها كل يوم: قطن تقيل، مقاسات واسعة، وألوان مش هتزهق منها.
+        بنبيع أونلاين وبنوصّل لكل المحافظات.
+      </p>
+      <div class="hero-tags">
+        <span>قطن ١٠٠٪</span><span>قصّة واسعة</span><span>مقاسات كبيرة</span><span>دفع عند الاستلام</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section class="shop" id="shop">
+  <div class="wrap">
+    <div class="shop-head">
+      <h2>المنتجات</h2>
+      <span>٧ قطع · أسعار بالجنيه</span>
+    </div>
+
+    <div class="grid">
+      <article class="prod feature">
+        <div class="stage">
+          <span class="badge">الأكثر طلبًا</span>
+          <span class="idx">01</span>
+          <span class="shape hood"></span>
+        </div>
+        <div class="info">
+          <h3>هودي قطن تقيل — زيتي</h3>
+          <span class="sizes">S · M · L · XL · XXL</span>
+          <div class="price"><i>ج.م</i> ٩٥٠</div>
+        </div>
+      </article>
+
+      <article class="prod">
+        <div class="stage">
+          <span class="idx">02</span>
+          <span class="shape tee"></span>
+        </div>
+        <div class="info">
+          <h3>تيشيرت أوفرسايز — أسود</h3>
+          <span class="sizes">S · M · L · XL</span>
+          <div class="price"><i>ج.م</i> ٤٥٠</div>
+        </div>
+      </article>
+
+      <article class="prod">
+        <div class="stage">
+          <span class="idx">03</span>
+          <span class="shape pants"></span>
+        </div>
+        <div class="info">
+          <h3>بنطلون واسع — كحلي</h3>
+          <span class="sizes">٣٠ · ٣٢ · ٣٤ · ٣٦</span>
+          <div class="price"><i>ج.م</i> ٨٥٠</div>
+        </div>
+      </article>
+
+      <article class="prod">
+        <div class="stage">
+          <span class="badge red">آخر قطع</span>
+          <span class="idx">04</span>
+          <span class="shape jacket"></span>
+        </div>
+        <div class="info">
+          <h3>جاكيت دنيم — طوبي</h3>
+          <span class="sizes">M · L · XL</span>
+          <div class="price"><i>ج.م</i> ١٤٥٠ <s>١٧٠٠</s></div>
+        </div>
+      </article>
+
+      <article class="prod">
+        <div class="stage">
+          <span class="idx">05</span>
+          <span class="shape shirt"></span>
+        </div>
+        <div class="info">
+          <h3>قميص كتان — بيج</h3>
+          <span class="sizes">S · M · L · XL</span>
+          <div class="price"><i>ج.م</i> ٧٥٠</div>
+        </div>
+      </article>
+
+      <article class="prod">
+        <div class="stage">
+          <span class="idx">06</span>
+          <span class="shape cap"></span>
+        </div>
+        <div class="info">
+          <h3>كاب قطن — أسود</h3>
+          <span class="sizes">مقاس واحد</span>
+          <div class="price"><i>ج.م</i> ٢٥٠</div>
+        </div>
+      </article>
+
+      <article class="prod">
+        <div class="stage">
+          <span class="idx">07</span>
+          <span class="shape bag"></span>
+        </div>
+        <div class="info">
+          <h3>شنطة توت — رمادي</h3>
+          <span class="sizes">٣٥ × ٤٠ سم</span>
+          <div class="price"><i>ج.م</i> ٣٥٠</div>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="ship">
+  <div class="wrap band-grid">
+    <div>
+      <h2>الشحن <em>والاستبدال</em></h2>
+      <p>بنشحن لكل محافظات مصر من مخزننا في القاهرة، والأوردر بيتبعت في نفس اليوم لو طلبته قبل ٣ العصر.</p>
+    </div>
+    <ul>
+      <li><b>الشحن</b><span>٦٠ جنيه للقاهرة والجيزة، و٨٠ جنيه لباقي المحافظات. مجاني فوق ١٥٠٠ جنيه.</span></li>
+      <li><b>المدة</b><span>يومين للقاهرة والجيزة، ومن ٣ لـ ٥ أيام لباقي المحافظات.</span></li>
+      <li><b>الاستبدال</b><span>خلال ١٤ يوم من الاستلام، بشرط إن القطعة متلبستش والتفاصيل سليمة.</span></li>
+      <li><b>المقاس</b><span>لو المقاس ضيّق، بنستبدله ببلاش مرة واحدة. راجع جدول المقاسات قبل الطلب.</span></li>
+      <li><b>الدفع</b><span>كاش عند الاستلام، أو تحويل على فودافون كاش قبل الشحن.</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="contact" id="contact">
+  <div class="wrap">
+    <h2>اطلب على<br>الواتساب</h2>
+    <p class="sub">ابعت اسم القطعة والمقاس، وهنرد عليك بتأكيد التوفر والسعر النهائي مع الشحن.</p>
+
+    <div class="contact-row">
+      <a class="btn dark" href="#contact"><span>واتساب الطلبات</span><span class="num">0100 000 0000</span></a>
+      <a class="btn" href="tel:01000000000"><span>اتصال</span><b>0100 000 0000</b></a>
+      <a class="btn" href="#shop"><span>راجع المنتجات</span><b>شوف الكوليكشن</b></a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>قِطعة — القاهرة، مصر · كل الحقوق محفوظة ٢٠٢٦</span>
+    <span class="credit">By: Abdo Shaban</span>
+  </div>
+</footer>
+
+</body>
+</html>

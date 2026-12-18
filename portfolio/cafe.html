@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>رِواق — كافيه وقهوة مختصة</title>
+<style>
+  :root{
+    --paper:#f8f5ee;
+    --paper-2:#efeade;
+    --ink:#2b352e;
+    --ink-soft:#5c6a5f;
+    --sage:#8ba58c;
+    --sage-deep:#4f6a54;
+    --sand:#dcc9a6;
+    --line:#dcd6c8;
+    --display:"Noto Naskh Arabic","Noto Sans Arabic","Segoe UI",Tahoma,serif;
+    --font:"Noto Sans Arabic","Segoe UI",Tahoma,system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--paper);color:var(--ink);
+    font-family:var(--font);line-height:1.9;
+    -webkit-font-smoothing:antialiased;overflow-x:hidden;
+  }
+  a{color:inherit;text-decoration:none}
+  .wrap{width:100%;max-width:1080px;margin:0 auto;padding:0 22px}
+
+  /* ---- nav ---- */
+  .nav{position:sticky;top:0;z-index:30;background:rgba(248,245,238,.88);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  .nav .wrap{height:64px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .logo{font-family:var(--display);font-size:22px;font-weight:700;letter-spacing:0}
+  .logo small{display:block;font-family:var(--font);font-size:9.5px;letter-spacing:2px;color:var(--sage-deep);font-weight:600;margin-top:-4px}
+  .nav .links{display:none;gap:26px;font-size:13.5px;color:var(--ink-soft)}
+  .nav .links a:hover{color:var(--sage-deep)}
+  .nav .cta{
+    font-size:13px;font-weight:700;color:#fff;background:var(--sage-deep);
+    padding:9px 18px;border-radius:999px;white-space:nowrap;
+  }
+
+  /* ---- hero ---- */
+  .hero{position:relative;padding:52px 0 46px;overflow:hidden}
+  .blob{position:absolute;border-radius:50%;filter:blur(2px);pointer-events:none}
+  .b1{width:280px;height:280px;background:radial-gradient(circle at 40% 35%,#dfe8d8,#c7d6c0 70%,transparent 72%);top:-90px;left:-70px;opacity:.75}
+  .b2{width:220px;height:220px;background:radial-gradient(circle at 50% 50%,#f0e2c6,#e6d3ae 70%,transparent 72%);bottom:-90px;right:-70px;opacity:.8}
+  .hero .wrap{position:relative;z-index:2}
+  .eyebrow{font-size:11.5px;letter-spacing:2.5px;color:var(--sage-deep);font-weight:700;text-transform:uppercase}
+  h1{
+    font-family:var(--display);font-weight:700;
+    font-size:clamp(44px,13vw,86px);line-height:1.12;letter-spacing:-.5px;margin-top:14px;
+  }
+  h1 em{font-style:normal;color:var(--sage-deep);display:block}
+  .lede{margin-top:18px;max-width:44ch;color:var(--ink-soft);font-size:15px;line-height:2}
+  .hero-cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;
+    padding:13px 26px;border-radius:999px;font-size:14px;font-weight:700;
+    border:1px solid transparent;transition:transform .15s ease,background .15s ease;
+  }
+  .btn:active{transform:scale(.98)}
+  .btn.solid{background:var(--sage-deep);color:#fff}
+  .btn.solid:hover{background:#3f5844}
+  .btn.line{border-color:var(--sage);color:var(--sage-deep);background:rgba(255,255,255,.5)}
+  .btn.line:hover{background:#fff}
+
+  .hero-meta{display:flex;flex-wrap:wrap;gap:14px 22px;margin-top:30px;padding-top:20px;border-top:1px solid var(--line);font-size:12.5px;color:var(--ink-soft)}
+  .hero-meta b{display:block;color:var(--ink);font-size:14px;font-weight:700}
+
+  /* ---- atmosphere ---- */
+  .atmos{padding:46px 0;background:var(--paper-2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .atmos-grid{display:grid;gap:22px}
+  .art{
+    position:relative;height:230px;border-radius:20px;overflow:hidden;
+    background:linear-gradient(170deg,#e9efe3,#dfe7d6 60%,#d3ddc7);
+    border:1px solid #d6dccb;
+  }
+  .art .sun{
+    position:absolute;width:130px;height:130px;border-radius:50%;
+    background:radial-gradient(circle at 38% 34%,#fbf6e6,#f0dfb8 70%,#e2c894);
+    top:26px;right:28px;
+  }
+  .art .cup{
+    position:absolute;width:96px;height:96px;border-radius:50%;
+    background:radial-gradient(circle at 40% 35%,#8a6244,#5a3d28 72%);
+    bottom:38px;right:52px;box-shadow:0 18px 30px rgba(90,61,40,.28);
+  }
+  .art .cup:after{
+    content:"";position:absolute;inset:14px;border-radius:50%;
+    border:2px solid rgba(255,255,255,.28);
+  }
+  .art .leaf{
+    position:absolute;width:120px;height:60px;border-radius:120px 0 120px 0;
+    background:linear-gradient(135deg,#8ba58c,#6b8a6d);bottom:26px;left:34px;
+    transform:rotate(-14deg);opacity:.9;
+  }
+  .art .leaf:after{
+    content:"";position:absolute;width:110px;height:52px;border-radius:120px 0 120px 0;
+    background:linear-gradient(135deg,#a7bfa4,#88a489);bottom:34px;left:52px;transform:rotate(26deg);
+  }
+  .atmos h2{font-family:var(--display);font-size:clamp(26px,7vw,40px);font-weight:700;line-height:1.3;margin-bottom:12px}
+  .atmos p{color:var(--ink-soft);font-size:14.5px;line-height:2}
+  .atmos ul{list-style:none;margin-top:18px;display:grid;gap:10px}
+  .atmos li{display:flex;gap:10px;font-size:14px;color:var(--ink-soft)}
+  .atmos li:before{content:"";flex:0 0 7px;height:7px;border-radius:50%;background:var(--sage);margin-top:11px}
+
+  /* ---- menu ---- */
+  section.menu{padding:52px 0}
+  .sec-title{font-family:var(--display);font-size:clamp(28px,7.5vw,44px);font-weight:700;line-height:1.25}
+  .sec-sub{color:var(--ink-soft);font-size:14px;margin-top:4px}
+  .menu-wrap{display:grid;gap:28px;margin-top:28px}
+  .col h3{
+    font-size:12px;letter-spacing:2px;font-weight:700;color:var(--sage-deep);
+    padding-bottom:10px;border-bottom:1px solid var(--line);margin-bottom:6px;
+  }
+  .drink{display:flex;align-items:baseline;gap:8px;padding:11px 0;border-bottom:1px dotted #d8d2c3}
+  .drink:last-child{border-bottom:0}
+  .drink .nm{font-size:14.5px;font-weight:600}
+  .drink .nm small{display:block;font-size:12px;font-weight:400;color:var(--ink-soft);line-height:1.6}
+  .drink .sp{flex:1}
+  .drink .pr{font-size:14px;font-weight:700;color:var(--sage-deep);white-space:nowrap}
+  .drink .pr i{font-style:normal;font-size:10.5px;font-weight:600;color:#8c968b;margin-right:2px}
+
+  /* ---- hours ---- */
+  .hours{background:var(--ink);color:#f2efe6;padding:52px 0}
+  .hours .sec-title{color:#f7f4ec}
+  .hours .sec-title em{font-style:normal;color:var(--sand)}
+  .hours-grid{display:grid;gap:18px;margin-top:26px}
+  .hcard{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:20px}
+  .hcard h3{font-size:12px;letter-spacing:2px;color:var(--sand);margin-bottom:12px;font-weight:700}
+  .hrow{display:flex;justify-content:space-between;gap:12px;font-size:13.5px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+  .hrow:last-child{border-bottom:0}
+  .hrow span:first-child{color:#c3c9bd}
+  .hrow span:last-child{font-weight:700}
+  .hrow.today span:last-child{color:var(--sand)}
+  .hnote{font-size:12px;color:#a6ada2;margin-top:14px;line-height:1.9}
+
+  /* ---- delivery ---- */
+  .delivery{padding:56px 0;background:var(--paper-2);border-top:1px solid var(--line)}
+  .delivery .wrap{display:grid;gap:22px}
+  .delivery h2{font-family:var(--display);font-size:clamp(26px,7vw,42px);font-weight:700;line-height:1.3}
+  .delivery p{color:var(--ink-soft);font-size:14.5px;margin-top:10px;max-width:40ch}
+  .steps{display:grid;gap:12px;margin-top:18px}
+  .stp{display:flex;gap:12px;align-items:flex-start;font-size:14px;color:var(--ink-soft)}
+  .stp b{flex:0 0 26px;height:26px;border-radius:50%;background:#fff;border:1px solid var(--line);display:grid;place-items:center;font-size:12px;color:var(--sage-deep);margin-top:4px}
+  .wa{
+    display:block;background:#fff;border:1px solid var(--line);border-radius:20px;padding:22px;
+  }
+  .wa .num{font-size:clamp(22px,6.5vw,28px);font-weight:800;color:var(--ink);direction:ltr;text-align:right;letter-spacing:.5px}
+  .wa small{display:block;font-size:12px;color:var(--ink-soft);margin-top:4px;direction:rtl}
+  .wa .btn{width:100%;margin-top:16px}
+  .wa .fine{font-size:11.5px;color:#8c968b;margin-top:12px;line-height:1.8}
+
+  footer{padding:26px 0 36px;border-top:1px solid var(--line);font-size:12px;color:#8c968b}
+  footer .wrap{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+
+  /* ---- 768 ---- */
+  @media (min-width:768px){
+    .wrap{padding:0 34px}
+    .nav .links{display:flex}
+    .hero{padding:74px 0 60px}
+    .lede{font-size:16px}
+    .hero-meta{gap:16px 40px;font-size:13px}
+    .atmos-grid{grid-template-columns:1fr 1fr;align-items:center;gap:36px}
+    .art{height:280px}
+    .menu-wrap{grid-template-columns:1fr;gap:34px}
+    .col{display:grid;grid-template-columns:1fr 1fr;column-gap:40px;align-content:start}
+    .col h3{grid-column:1 / -1}
+    .hours-grid{grid-template-columns:1fr 1fr;gap:22px}
+    .delivery .wrap{grid-template-columns:1.15fr .85fr;align-items:center;gap:44px}
+    .wa .btn{width:auto;min-width:220px}
+    .atmos{padding:64px 0}
+    section.menu{padding:70px 0}
+    .hours,.delivery{padding:70px 0}
+  }
+  /* ---- 1440 ---- */
+  @media (min-width:1100px){
+    .wrap{padding:0 48px}
+    .hero{padding:96px 0 76px}
+    .hero-grid{display:grid;grid-template-columns:1fr .78fr;gap:64px;align-items:end}
+    .hero .hero-meta{grid-column:1 / -1;margin-top:48px}
+    .art{height:320px}
+    .menu-wrap{grid-template-columns:repeat(3,1fr);gap:48px}
+    .col{display:block}
+    .hero .hero-meta{justify-content:space-between;gap:24px}
+    .atmos-grid{grid-template-columns:.9fr 1.1fr;gap:64px}
+    .atmos{padding:80px 0}
+    section.menu{padding:88px 0}
+    .hours,.delivery{padding:88px 0}
+    .hero-aside{
+      border-right:1px solid var(--line);padding-right:28px;font-family:var(--display);
+      font-size:19px;line-height:1.9;color:var(--ink-soft);
+    }
+    .hero-aside b{color:var(--ink);font-weight:700}
+  }
+  .hero-aside{display:none}
+  @media (min-width:1100px){ .hero-aside{display:block} }
+</style>
+</head>
+<body>
+
+<div class="nav">
+  <div class="wrap">
+    <div class="logo">رِواق<small>ROWAQ COFFEE</small></div>
+    <nav class="links">
+      <a href="#atmos">المكان</a>
+      <a href="#menu">القايمة</a>
+      <a href="#hours">المواعيد</a>
+      <a href="#delivery">التوصيل</a>
+    </nav>
+    <a class="cta" href="#delivery">اطلب واتساب</a>
+  </div>
+</div>
+
+<header class="hero">
+  <span class="blob b1"></span>
+  <span class="blob b2"></span>
+  <div class="wrap hero-grid">
+    <div>
+      <div class="eyebrow">قهوة مختصة · المعادي</div>
+      <h1>قهوة هادية<em>في مكان أهدى</em></h1>
+      <p class="lede">
+        حتة صغيرة في المعادي فيها بن محمّص عندنا، وكراسي مريحة، ونت واي فاي بسرعة.
+        تقدر تقعد تقرا أو تشتغل من غير ما حد يزنّ عليك تقوم.
+      </p>
+      <div class="hero-cta">
+        <a class="btn solid" href="#menu">شوف القايمة</a>
+        <a class="btn line" href="#delivery">اطلب توصيل</a>
+      </div>
+    </div>
+    <div class="hero-aside">
+      بنفتح <b>٨ الصبح</b> للفطار، وبنسكر <b>١ بالليل</b>. البن بيحمّص كل أسبوع، والحلويات بتتعمل في المطبخ الصبح.
+    </div>
+    <div class="hero-meta">
+      <div><b>٨ص — ١ص</b>كل يوم</div>
+      <div><b>١٢ شارع ٩</b>المعادي، القاهرة</div>
+      <div><b>واي فاي</b>وكهربا لكل طاولة</div>
+    </div>
+  </div>
+</header>
+
+<section class="atmos" id="atmos">
+  <div class="wrap atmos-grid">
+    <div class="art" aria-hidden="true">
+      <span class="sun"></span><span class="cup"></span><span class="leaf"></span>
+    </div>
+    <div>
+      <h2>مكان تقعد فيه من غير استعجال</h2>
+      <p>
+        الكافيه على دور واحد، فيه شبابيك كبيرة بتدخل شمس الصبح، وقعدة برّه في الحوش
+        للدخان. الموسيقى هادية ومفيش تلفزيون شغال بصوت عالي.
+      </p>
+      <ul>
+        <li>طاولات كبيرة للشغل، وفيشات كهربا جنب كل طاولة.</li>
+        <li>بن محمّص عندنا: إسبريسو، في ٦٠، وأدوات تحضير يدوية.</li>
+        <li>فطار خفيف لحد ١٢ الضهر، وحلويات طازة كل يوم.</li>
+        <li>مسموح باللابتوب، وبنجهّز طلبات كبيرة لو جاي مجموعة.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="menu" id="menu">
+  <div class="wrap">
+    <h2 class="sec-title">القايمة</h2>
+    <p class="sec-sub">كل الأسعار بالجنيه المصري، والخدمة مش محسوبة.</p>
+
+    <div class="menu-wrap">
+      <div class="col">
+        <h3>قهوة ساخنة</h3>
+        <div class="drink"><div class="nm">إسبريسو<small>دبل شوت</small></div><div class="sp"></div><div class="pr"><i>ج.م</i> ٥٠</div></div>
+        <div class="drink"><div class="nm">كابتشينو</div><div class="sp"></div><div class="pr"><i>ج.م</i> ٧٠</div></div>
+        <div class="drink"><div class="nm">فلات وايت</div><div class="sp"></div><div class="pr"><i>ج.م</i> ٧٥</div></div>
+        <div class="drink"><div class="nm">لاتيه</div><div class="sp"></div><div class="pr"><i>ج.م</i> ٧٥</div></div>
+        <div class="drink"><div class="nm">قهوة تركي</div><div class="sp"></div><div class="pr"><i>ج.م</i> ٤٥</div></div>
+        <div class="drink"><div class="nm">شاي بالنعناع<small>نعناع طازة</small></div><div class="sp"></div><div class="pr"><i>ج.م</i> ٣٥</div></div>
+      </div>
+
+      <div class="col">
+        <h3>باردة ومخصوصة</h3>
+        <div class="drink"><div class="nm">آيس لاتيه</div><div class="sp"></div><div class="pr"><i>ج.م</i> ٨٥</div></div>
+        <div class="drink"><div class="nm">آيس سبانيش لاتيه<small>بالحليب المكثف</small></div><div class="sp"></div><div class="pr"><i>ج.م</i> ٩٥</div></div>
+        <div class="drink"><div class="nm">كولد برو<small>تحضير ١٨ ساعة</small></div><div class="sp"></div><div class="pr"><i>ج.م</i> ٩٠</div></div>
+        <div class="drink"><div class="nm">ماتشا لاتيه</div><div class="sp"></div><div class="pr"><i>ج.م</i> ١٠٠</div></div>
+        <div class="drink"><div class="nm">ليمون بالنعناع</div><div class="sp"></div><div class="pr"><i>ج.م</i> ٦٥</div></div>
+        <div class="drink"><div class="nm">موهيتو بلو</div><div class="sp"></div><div class="pr"><i>ج.م</i> ٨٠</div></div>
+      </div>
+
+      <div class="col">
+        <h3>فطار وحلو</h3>
+        <div class="drink"><div class="nm">كرواسون بالزبدة</div><div class="sp"></div><div class="pr"><i>ج.م</i> ٥٥</div></div>
+        <div class="drink"><div class="nm">تشيز كيك لوتس</div><div class="sp"></div><div class="pr"><i>ج.م</i> ٩٥</div></div>
+        <div class="drink"><div class="nm">بان كيك بالعسل</div><div class="sp"></div><div class="pr"><i>ج.م</i> ١١٠</div></div>
+        <div class="drink"><div class="nm">أومليت جبنة<small>مع توست</small></div><div class="sp"></div><div class="pr"><i>ج.م</i> ١٢٠</div></div>
+        <div class="drink"><div class="nm">توست أفوكادو</div><div class="sp"></div><div class="pr"><i>ج.م</i> ١٣٥</div></div>
+        <div class="drink"><div class="nm">براوني بالمكسرات</div><div class="sp"></div><div class="pr"><i>ج.م</i> ٨٥</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="hours" id="hours">
+  <div class="wrap">
+    <h2 class="sec-title">المواعيد <em>والوصول</em></h2>
+    <p class="sec-sub" style="color:#b9c0b4">بنفتح بدري للفطار، وبنسكر بعد ما الكلام يخلص.</p>
+
+    <div class="hours-grid">
+      <div class="hcard">
+        <h3>أوقات الفتح</h3>
+        <div class="hrow today"><span>السبت — الخميس</span><span>٨:٠٠ ص — ١:٠٠ ص</span></div>
+        <div class="hrow"><span>الجمعة</span><span>١٠:٠٠ ص — ٢:٠٠ ص</span></div>
+        <div class="hrow"><span>المطبخ</span><span>لحد ١٢:٠٠ ص</span></div>
+        <div class="hnote">بنقفل ساعة قبل الفطار في رمضان، وبنفتح بعد التراويح.</div>
+      </div>
+
+      <div class="hcard">
+        <h3>العنوان</h3>
+        <div class="hrow"><span>الشارع</span><span>١٢ شارع ٩، المعادي</span></div>
+        <div class="hrow"><span>علامة مميزة</span><span>جنب مكتبة المدى</span></div>
+        <div class="hrow"><span>المترو</span><span>محطة المعادي، ٧ دقايق مشي</span></div>
+        <div class="hnote">فيه موقف عربيات في الشارع الجانبي بعد ٦ المغرب.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="delivery" id="delivery">
+  <div class="wrap">
+    <div>
+      <h2>عايز القهوة توصلك؟</h2>
+      <p>بنوصّل في المعادي وما حولها، ومن ١٠ الصبح لـ ١١ بالليل.</p>
+      <div class="steps">
+        <div class="stp"><b>١</b><span>ابعت طلبك على الواتساب من القايمة اللي فوق.</span></div>
+        <div class="stp"><b>٢</b><span>قوللنا العنوان والعدد، وهنأكدلك وقت الوصول.</span></div>
+        <div class="stp"><b>٣</b><span>الدفع كاش أو محفظة عند الاستلام.</span></div>
+      </div>
+    </div>
+
+    <div class="wa">
+      <div class="num">0100 000 0000</div>
+      <small>واتساب الكافيه — للتوصيل والحجز</small>
+      <a class="btn solid" href="#delivery">افتح واتساب واطلب</a>
+      <p class="fine">أقل أوردر للتوصيل ١٠٠ جنيه. التوصيل ٢٥ جنيه في المعادي، و٤٠ جنيه للمناطق اللي جنبها.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>رِواق كوفي — ١٢ شارع ٩، المعادي، القاهرة</span>
+    <span>نموذج موقع من شغل عبده شعبان</span>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>عبده شعبان — مواقع للمحلات والكافيهات والمطاعم</title>
+<style>
+  :root{
+    --ink:#0d0d10;
+    --ink-2:#16161a;
+    --line:#2a2a31;
+    --cream:#f3efe6;
+    --muted:#a7a39a;
+    --lime:#c8f24e;
+    --font:"Noto Kufi Arabic","Noto Sans Arabic","Segoe UI",Tahoma,system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--ink);
+    color:var(--cream);
+    font-family:var(--font);
+    line-height:1.75;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+  a{color:inherit;text-decoration:none}
+  .wrap{width:100%;max-width:1180px;margin:0 auto;padding:0 20px}
+
+  /* ---------- top bar ---------- */
+  .bar{
+    position:sticky;top:0;z-index:20;
+    background:rgba(13,13,16,.86);
+    backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--line);
+  }
+  .bar .wrap{display:flex;align-items:center;justify-content:space-between;height:60px;gap:12px}
+  .brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:15px;letter-spacing:0}
+  .brand i{width:10px;height:10px;border-radius:50%;background:var(--lime);display:block;box-shadow:0 0 14px rgba(200,242,78,.7)}
+  .bar nav{display:flex;gap:16px;font-size:13px;color:var(--muted)}
+  .bar nav a:hover{color:var(--lime)}
+
+  /* ---------- hero ---------- */
+  .hero{position:relative;padding:52px 0 44px;overflow:hidden}
+  .hero:before{
+    content:"";position:absolute;inset:-40% -20% auto -20%;height:520px;
+    background:
+      radial-gradient(420px 260px at 78% 18%, rgba(200,242,78,.16), transparent 70%),
+      radial-gradient(360px 240px at 12% 62%, rgba(255,138,76,.13), transparent 70%);
+    pointer-events:none;
+  }
+  .hero:after{
+    content:"";position:absolute;inset:0;
+    background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+    background-size:64px 64px;opacity:.28;
+    mask-image:radial-gradient(circle at 50% 30%,#000 10%,transparent 72%);
+    -webkit-mask-image:radial-gradient(circle at 50% 30%,#000 10%,transparent 72%);
+    pointer-events:none;
+  }
+  .hero .wrap{position:relative;z-index:2}
+  .kicker{
+    display:inline-block;font-size:12px;letter-spacing:.5px;color:var(--lime);
+    border:1px solid rgba(200,242,78,.35);border-radius:999px;padding:5px 14px;margin-bottom:20px;
+  }
+  h1{
+    font-size:clamp(34px,10.5vw,72px);
+    line-height:1.18;font-weight:800;letter-spacing:-1px;
+  }
+  h1 em{font-style:normal;color:var(--lime);display:block}
+  .lede{
+    margin-top:18px;max-width:52ch;color:var(--muted);font-size:15.5px;line-height:1.9;
+  }
+  .cta-row{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    padding:13px 24px;border-radius:999px;font-size:14.5px;font-weight:700;
+    border:1px solid transparent;transition:transform .15s ease,background .15s ease;
+  }
+  .btn:active{transform:scale(.98)}
+  .btn.primary{background:var(--lime);color:#101208}
+  .btn.primary:hover{background:#d8ff6a}
+  .btn.ghost{border-color:var(--line);color:var(--cream);background:var(--ink-2)}
+  .btn.ghost:hover{border-color:var(--lime);color:var(--lime)}
+
+  /* ---------- strip of facts ---------- */
+  .facts{
+    display:grid;grid-template-columns:1fr;gap:1px;background:var(--line);
+    border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-top:44px;
+  }
+  .fact{background:var(--ink-2);padding:18px 20px}
+  .fact b{display:block;font-size:14px;margin-bottom:4px}
+  .fact span{color:var(--muted);font-size:13px;line-height:1.7}
+
+  /* ---------- work ---------- */
+  .work{padding:56px 0 8px}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:6px}
+  h2{font-size:clamp(22px,6vw,32px);font-weight:800;letter-spacing:-.5px}
+  .sub{color:var(--muted);font-size:14px;margin-bottom:26px}
+  .cards{display:grid;grid-template-columns:1fr;gap:18px}
+
+  .card{
+    display:block;background:var(--ink-2);border:1px solid var(--line);
+    border-radius:20px;overflow:hidden;
+    transition:transform .18s ease,border-color .18s ease;
+  }
+  .card:hover{transform:translateY(-4px);border-color:#3d3d47}
+
+  .thumb{position:relative;height:170px;overflow:hidden;display:flex;align-items:flex-end;padding:16px}
+  .thumb span.tag{
+    position:relative;z-index:3;font-size:11.5px;font-weight:700;letter-spacing:.4px;
+    background:rgba(0,0,0,.55);color:#fff;padding:5px 12px;border-radius:999px;backdrop-filter:blur(4px);
+  }
+  /* restaurant art */
+  .thumb.r{background:
+      radial-gradient(120px 120px at 20% 20%, #f0a94a 0%, transparent 62%),
+      radial-gradient(160px 160px at 82% 76%, #b8382a 0%, transparent 65%),
+      linear-gradient(140deg,#2a1712,#4a1f16 55%,#241210);}
+  .thumb.r:before{
+    content:"";position:absolute;width:150px;height:150px;border-radius:50%;
+    border:14px solid rgba(255,225,180,.14);top:22px;left:14px;
+  }
+  .thumb.r:after{
+    content:"";position:absolute;inset:0;
+    background:repeating-linear-gradient(45deg,rgba(255,255,255,.05) 0 2px,transparent 2px 14px);
+  }
+  /* cafe art */
+  .thumb.c{background:linear-gradient(160deg,#f6f1e6,#e6dcc8 60%,#d9cbb2)}
+  .thumb.c:before{
+    content:"";position:absolute;width:110px;height:110px;border-radius:50%;
+    background:radial-gradient(circle at 34% 30%,#fff8ea,#c9a97c 70%,#8d6b46);
+    top:26px;right:26px;box-shadow:0 16px 30px rgba(90,66,38,.25);
+  }
+  .thumb.c:after{
+    content:"";position:absolute;width:70px;height:70px;border-radius:50%;
+    border:10px solid rgba(120,92,60,.22);top:52px;right:96px;
+  }
+  .thumb.c span.tag{background:rgba(40,32,24,.72)}
+  /* shop art */
+  .thumb.s{background:linear-gradient(120deg,#0b0b0b 45%,#e8392b 45% 62%,#f5f2ec 62%)}
+  .thumb.s:before{
+    content:"";position:absolute;inset:18px auto 18px 18px;width:46%;
+    border:2px solid rgba(255,255,255,.75);
+  }
+  .thumb.s:after{
+    content:"";position:absolute;width:120px;height:120px;border-radius:50%;
+    background:repeating-conic-gradient(from 0deg,#111 0 12deg,#fff 12deg 24deg);
+    opacity:.14;top:-18px;left:38%;
+  }
+  .thumb.s span.tag{background:rgba(0,0,0,.8)}
+
+  .card-body{padding:18px 20px 22px}
+  .card-body h3{font-size:18px;font-weight:800;margin-bottom:6px}
+  .card-body p{color:var(--muted);font-size:13.5px;line-height:1.8}
+  .card-body .go{
+    display:inline-flex;align-items:center;gap:6px;margin-top:14px;
+    font-size:13px;font-weight:700;color:var(--lime);
+  }
+  .card-body .go:after{content:"←";transition:transform .18s ease}
+  .card:hover .go:after{transform:translateX(-4px)}
+
+  /* ---------- process ---------- */
+  .steps{padding:52px 0 8px}
+  .step-list{display:grid;gap:14px;margin-top:8px}
+  .step{display:flex;gap:14px;padding:16px 0;border-top:1px solid var(--line)}
+  .step b{font-size:15px}
+  .step p{color:var(--muted);font-size:13.5px;line-height:1.8;margin-top:3px}
+  .step .n{
+    flex:0 0 34px;height:34px;border-radius:50%;display:grid;place-items:center;
+    background:var(--ink-2);border:1px solid var(--line);color:var(--lime);
+    font-size:13px;font-weight:800;
+  }
+
+  /* ---------- contact ---------- */
+  .contact{padding:56px 0 40px}
+  .contact-card{
+    position:relative;overflow:hidden;
+    background:linear-gradient(150deg,#191a12,#131318 70%);
+    border:1px solid #33342a;border-radius:24px;padding:30px 22px;
+  }
+  .contact-card:before{
+    content:"";position:absolute;width:260px;height:260px;border-radius:50%;
+    background:radial-gradient(circle,rgba(200,242,78,.22),transparent 68%);
+    top:-90px;left:-70px;
+  }
+  .contact-card h2{margin-bottom:8px}
+  .contact-card p{color:var(--muted);font-size:14px;max-width:44ch}
+  .phone{
+    display:block;margin:22px 0 6px;
+    font-size:clamp(26px,8vw,40px);font-weight:800;letter-spacing:1px;
+    color:var(--cream);direction:ltr;text-align:right;
+  }
+  .phone small{display:block;font-size:11.5px;font-weight:600;color:var(--muted);letter-spacing:0;direction:rtl;margin-top:6px}
+  .contact-card .btn.primary{margin-top:16px;width:100%}
+  .note{margin-top:14px;font-size:12px;color:#7d7a72}
+
+  footer{
+    border-top:1px solid var(--line);padding:24px 0 34px;
+    display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;
+    font-size:12.5px;color:var(--muted);
+  }
+  footer b{color:var(--cream);font-weight:700}
+
+  /* ---------- 768 ---------- */
+  @media (min-width:768px){
+    .wrap{padding:0 32px}
+    .bar .wrap{height:68px}
+    .bar nav{font-size:13.5px;gap:24px}
+    .hero{padding:74px 0 56px}
+    .lede{font-size:16.5px}
+    .facts{grid-template-columns:repeat(3,1fr);margin-top:56px}
+    .fact{padding:22px 24px}
+    .cards{grid-template-columns:repeat(2,1fr);gap:20px}
+    .cards .card:first-child{grid-column:1 / -1}
+    .cards .card:first-child .thumb{height:230px}
+    .thumb{height:190px}
+    .work,.steps{padding-top:70px}
+    .contact-card{padding:44px 40px}
+    .contact-card .btn.primary{width:auto;min-width:240px}
+    .phone{text-align:right}
+    .step .n{flex-basis:40px;height:40px}
+  }
+  /* ---------- 1440 ---------- */
+  @media (min-width:1100px){
+    .wrap{padding:0 48px}
+    .hero{padding:96px 0 76px}
+    .hero-grid{display:block}
+    .hero h1{font-size:78px;max-width:15ch}
+    .hero .lede{max-width:58ch;font-size:17px}
+    .hero .cta-row{margin-top:34px}
+    .facts{grid-template-columns:repeat(3,1fr);margin-top:54px}
+    .fact{padding:26px 28px}
+    .cards{grid-template-columns:repeat(3,1fr);gap:24px}
+    .cards .card:first-child{grid-column:auto}
+    .cards .card:first-child .thumb{height:190px}
+    .thumb{height:190px}
+    .work{padding-top:96px}
+    .step-list{grid-template-columns:repeat(3,1fr);gap:26px}
+    .step{border-top:1px solid var(--line);flex-direction:column;gap:14px;align-items:flex-start}
+    .step .n{width:42px;height:42px;flex:0 0 42px}
+    .contact-card{padding:56px;display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center}
+    .contact-card .btn.primary{width:100%}
+    .phone{margin-top:0}
+  }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap">
+    <div class="brand"><i></i> عبده شعبان</div>
+    <nav>
+      <a href="#work">النماذج</a>
+      <a href="#how">طريقة الشغل</a>
+      <a href="#contact">تواصل</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <span class="kicker">مواقع للمحلات والكافيهات والمطاعم</span>
+        <h1>بابني مواقع<em>بتخلي شغلك يبان</em></h1>
+        <p class="lede">
+          موقع نضيف لمحل أو كافيه أو مطعم: بيفتح بسرعة على الموبايل، فيه المنيو والأسعار،
+          والمواعيد، وزرار واتساب قدام العميل على طول. من غير تعقيد ومن غير مصاريف شهرية.
+        </p>
+        <div class="cta-row">
+          <a class="btn primary" href="#work">شوف النماذج</a>
+          <a class="btn ghost" href="#contact">كلّمني</a>
+        </div>
+      </div>
+
+      <div class="facts">
+        <div class="fact"><b>بتفتح على الموبايل</b><span>أغلب الناس بتدور على المحل من التليفون، فالموقع معمول للموبايل الأول.</span></div>
+        <div class="fact"><b>جاهز في أيام</b><span>صفحة واحدة مرتبة بتوصل الرسالة أسرع من موقع كبير فاضي.</span></div>
+        <div class="fact"><b>بتعدّل بسهولة</b><span>الأسعار والمواعيد تتغيّر في دقايق، مش محتاج تعمل موقع جديد.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="work" id="work">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>ثلاث نماذج جاهزة</h2>
+      </div>
+      <p class="sub">كل واحدة صفحة كاملة تقدر تفتحها وتتفرج عليها من موبايلك.</p>
+
+      <div class="cards">
+        <a class="card" href="restaurant.html">
+          <div class="thumb r"><span class="tag">مطعم</span></div>
+          <div class="card-body">
+            <h3>مطعم مشويات</h3>
+            <p>منيو بالأسعار، أوقات العمل، مكان المحل، وزر حجز طاولة على الواتساب.</p>
+            <span class="go">افتح النموذج</span>
+          </div>
+        </a>
+
+        <a class="card" href="cafe.html">
+          <div class="thumb c"><span class="tag">كافيه</span></div>
+          <div class="card-body">
+            <h3>كافيه</h3>
+            <p>قايمة المشروبات والحلويات، مواعيد الفتح، وخدمة التوصيل على الواتساب.</p>
+            <span class="go">افتح النموذج</span>
+          </div>
+        </a>
+
+        <a class="card" href="shop.html">
+          <div class="thumb s"><span class="tag">محل ملابس</span></div>
+          <div class="card-body">
+            <h3>محل ملابس</h3>
+            <p>عرض المنتجات بالمقاسات والأسعار، وسياسة الاستبدال، والتواصل للطلب.</p>
+            <span class="go">افتح النموذج</span>
+          </div>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section class="steps" id="how">
+    <div class="wrap">
+      <h2>إزاي بنشتغل</h2>
+      <p class="sub">ثلاث خطوات وخلاص.</p>
+      <div class="step-list">
+        <div class="step">
+          <div class="n">١</div>
+          <div>
+            <b>بنشوف شغلك</b>
+            <p>بعتلي صور المكان والمنيو ورقمك، وأنا أقولك الصفحة هتطلع شكلها إزاي.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="n">٢</div>
+          <div>
+            <b>أبني الصفحة</b>
+            <p>بتشوفها قبل ما تدفع أي حاجة، وتقوللي التعديلات اللي عايزها.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="n">٣</div>
+          <div>
+            <b>ننزّلها على النت</b>
+            <p>بتبقى شغالة على لينك تبعته لأي حد، ولو عايز اسم خاص بيك نجيب دومين.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="contact" id="contact">
+    <div class="wrap">
+      <div class="contact-card">
+        <div>
+          <h2>عندك محل وعايز موقع؟</h2>
+          <p>ابعتلي على الواتساب وقوللي نوع شغلك، وأنا أرد عليك في نفس اليوم.</p>
+          <p class="note">الرقم ده بيتغيّر برقمك الحقيقي وقت التسليم.</p>
+        </div>
+        <div>
+          <a class="phone" href="tel:01xxxxxxxxx">01xxxxxxxxx
+            <small>واتساب وتليفون</small>
+          </a>
+          <a class="btn primary" href="#contact">ابعت رسالة واتساب</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="wrap">
+  <footer>
+    <span>© ٢٠٢٦ — نماذج مواقع جاهزة</span>
+    <span>By: <b>Abdo Shaban</b></span>
+  </footer>
+</div>
+
+</body>
+</html>
