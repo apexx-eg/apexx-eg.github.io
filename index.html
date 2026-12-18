@@ -260,8 +260,112 @@
   }
   .switch button:active{opacity:.7}
 </style>
+<style>
+  /* ---------- intro splash: APEX GAMES logo animation ---------- */
+  #apexIntro{
+    position:fixed;inset:0;z-index:2147483000;display:none;
+    align-items:center;justify-content:center;
+    background:#fdfdfd;overflow:hidden;
+  }
+  html.apex-intro-on #apexIntro{
+    display:flex;
+    /* last resort: if the script below never runs, the site still opens by itself */
+    animation:apexIntroSafety .01s linear 8s forwards;
+  }
+  #apexIntro video{
+    width:100%;height:100%;object-fit:contain;display:block;
+    background:#fdfdfd;pointer-events:none;
+  }
+  .apex-skip{
+    position:absolute;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));
+    transform:translateX(-50%);
+    font-family:inherit;font-size:12px;font-weight:700;letter-spacing:.02em;
+    color:#8c9aad;background:rgba(255,255,255,.9);
+    border:1px solid #e9eef6;padding:7px 15px;border-radius:999px;
+    pointer-events:none;
+  }
+  html.apex-intro-on body{overflow:hidden}
+  html.apex-intro-done #apexIntro{
+    opacity:0;visibility:hidden;pointer-events:none;
+    transition:opacity .35s ease;
+  }
+  @keyframes apexIntroSafety{to{opacity:0;visibility:hidden;pointer-events:none}}
+</style>
+<script>
+  /* Runs before the body paints: decide once per tab whether the intro shows.
+     sessionStorage keeps it to one play per session (reloads and return visits skip it). */
+  (function(){
+    try{
+      if(!sessionStorage.getItem('apex.intro.v1')){
+        document.documentElement.className += ' apex-intro-on';
+      }
+    }catch(e){
+      document.documentElement.className += ' apex-intro-on';
+    }
+  })();
+</script>
 </head>
 <body>
+
+<!-- ---------- intro splash: APEX GAMES logo ---------- -->
+<div id="apexIntro" aria-hidden="true">
+  <video id="apexIntroVideo" src="intro.mp4" preload="none" muted playsinline
+         disablepictureinpicture tabindex="-1" aria-hidden="true"></video>
+  <span class="apex-skip">تخطي ›</span>
+</div>
+<script>
+  /* Plays muted and inline (mobile browsers block autoplay with sound),
+     a tap skips it, and the site always opens: on end, on skip, on a video
+     error, or on a timeout. */
+  (function(){
+    "use strict";
+    var root = document.documentElement;
+    if (root.className.indexOf('apex-intro-on') === -1) return;
+
+    var box = document.getElementById('apexIntro');
+    var vid = document.getElementById('apexIntroVideo');
+    var done = false, timer = null;
+
+    function reveal(){
+      if (done) return;
+      done = true;
+      if (timer) { clearTimeout(timer); timer = null; }
+      try { if (vid) vid.pause(); } catch (e) {}
+      var cls = root.className.split(/\s+/).filter(function(c){ return c && c !== 'apex-intro-on'; });
+      cls.push('apex-intro-done');
+      root.className = cls.join(' ');
+      try { sessionStorage.setItem('apex.intro.v1', '1'); } catch (e) {}
+      setTimeout(function(){
+        try {
+          if (box) box.style.display = 'none';
+          if (vid) { vid.removeAttribute('src'); if (vid.load) vid.load(); }
+        } catch (e) {}
+      }, 420);
+    }
+
+    if (!box || !vid) { reveal(); return; }
+
+    /* tap or click anywhere skips */
+    box.addEventListener('click', reveal, false);
+    box.addEventListener('touchend', reveal, false);
+
+    vid.addEventListener('ended', reveal, false);
+    vid.addEventListener('error', reveal, false);
+    vid.addEventListener('stalled', function(){
+      setTimeout(function(){
+        try { if (vid.readyState < 2) reveal(); } catch (e) {}
+      }, 1500);
+    }, false);
+
+    /* hard safety net: the site appears after 7s whatever happens */
+    timer = setTimeout(reveal, 7000);
+
+    try { vid.muted = true; vid.preload = 'auto'; } catch (e) {}
+    var p = null;
+    try { p = vid.play(); } catch (e) { reveal(); return; }
+    if (p && typeof p.then === 'function') p.then(null, function(){ reveal(); });
+  })();
+</script>
 
 <div class="page">
   <section class="hero">
