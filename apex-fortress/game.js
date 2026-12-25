@@ -47,6 +47,28 @@ const PALETTE = {
   waterDeep: '#1f6b9c',
   gold: '#f5c542'
 };
+
+
+/* ===========================================================
+   المرحلة ٢: الاقتصاد والترقية
+   =========================================================== */
+const ECONOMY = {
+  startCoins: 900,
+  maxLevel: 3,
+  // إنتاج المنجم
+  mine: {
+    interval: l => 7200 - (l - 1) * 1400,   // كل كام مللي ثانية
+    value:    l => 25 + (l - 1) * 20,       // قيمة الباكيت
+    cap:      l => 3 + l                    // أقصى باكيتات متجمعة
+  }
+};
+
+const UPGRADE = {
+  townhall: { cost: l => 350 + 300 * l, dur: l => 9000 + 4000 * l, power: l => 120 + 80 * l },
+  mine:     { cost: l => 150 + 150 * l, dur: l => 6000 + 3000 * l, power: l => 40 + 30 * l },
+  cannon:   { cost: l => 250 + 250 * l, dur: l => 8000 + 3500 * l, power: l => 90 + 60 * l },
+  wall:     { cost: l => 60 + 60 * l,   dur: l => 4000 + 2000 * l, power: l => 20 + 15 * l }
+};
 /* ===========================================================
    art.js — كل الرسم بيتم بالكود (مفيش صور جاهزة)
    دهب، حجر، خشب، عشب، مياه… كله مرسوم بإضاءة وظلال
@@ -455,7 +477,88 @@ const Art = (function () {
     return c;
   }
 
-  return { paintGround, makePine, makeTree, makeBush, makeRock, makeShadow, makeWaterfall,
+
+  /* ---------- عملة ذهبية ---------- */
+  function makeCoin() {
+    const S = 64, c = cv(S, S), ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(S * 0.36, S * 0.32, 3, S / 2, S / 2, S / 2);
+    g.addColorStop(0, '#fff3b8'); g.addColorStop(0.45, '#f5c542'); g.addColorStop(1, '#b47a12');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(S / 2, S / 2, S * 0.44, 0, 6.3); ctx.fill();
+    ctx.strokeStyle = '#8a5a0c'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(S / 2, S / 2, S * 0.44, 0, 6.3); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,220,0.85)'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(S / 2, S / 2, S * 0.33, 0, 6.3); ctx.stroke();
+    // رمز
+    ctx.fillStyle = '#a9750f';
+    ctx.beginPath();
+    ctx.moveTo(S / 2, S * 0.32); ctx.lineTo(S * 0.62, S / 2);
+    ctx.lineTo(S / 2, S * 0.68); ctx.lineTo(S * 0.38, S / 2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,230,0.75)';
+    ctx.beginPath(); ctx.ellipse(S * 0.38, S * 0.36, S * 0.1, S * 0.05, -0.6, 0, 6.3); ctx.fill();
+    return c;
+  }
+
+  /* ---------- عامل صغير ---------- */
+  function makeWorker() {
+    const W = 46, H = 56, c = cv(W, H), ctx = c.getContext('2d');
+    const cx = W / 2, base = H - 4;
+    // رجلين
+    ctx.fillStyle = '#3a2a1a';
+    ctx.fillRect(cx - 9, base - 14, 7, 14);
+    ctx.fillRect(cx + 2, base - 14, 7, 14);
+    // جسم
+    const bg = ctx.createLinearGradient(cx - 12, base - 36, cx + 12, base - 14);
+    bg.addColorStop(0, '#4f86c6'); bg.addColorStop(1, '#2b4f7d');
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.moveTo(cx - 11, base - 16); ctx.lineTo(cx + 11, base - 16);
+    ctx.lineTo(cx + 9, base - 34); ctx.lineTo(cx - 9, base - 34); ctx.closePath(); ctx.fill();
+    // ذراعين
+    ctx.strokeStyle = '#e0b088'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(cx - 10, base - 30); ctx.lineTo(cx - 17, base - 22); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx + 10, base - 30); ctx.lineTo(cx + 16, base - 24); ctx.stroke();
+    // راس
+    ctx.fillStyle = '#e8bb8f';
+    ctx.beginPath(); ctx.arc(cx, base - 42, 8.5, 0, 6.3); ctx.fill();
+    // خوذة
+    ctx.fillStyle = '#f2c53d';
+    ctx.beginPath(); ctx.arc(cx, base - 44, 9.5, Math.PI, 0); ctx.fill();
+    ctx.fillRect(cx - 11, base - 44, 22, 3);
+    // شاكوش
+    ctx.save();
+    ctx.translate(cx + 17, base - 26); ctx.rotate(-0.5);
+    ctx.fillStyle = '#7a4f28'; ctx.fillRect(-2, -2, 4, 20);
+    ctx.fillStyle = '#9aa3ac'; ctx.fillRect(-8, -8, 16, 8);
+    ctx.fillStyle = '#cfd6dd'; ctx.fillRect(-8, -8, 16, 3);
+    ctx.restore();
+    return c;
+  }
+
+  /* ---------- شرارة ---------- */
+  function makeSpark() {
+    const S = 24, c = cv(S, S), ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    g.addColorStop(0, 'rgba(255,255,235,1)');
+    g.addColorStop(0.35, 'rgba(255,214,110,0.9)');
+    g.addColorStop(1, 'rgba(255,150,30,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
+    return c;
+  }
+
+  /* ---------- هالة اختيار ---------- */
+  function makeGlow() {
+    const W = 320, H = 200, c = cv(W, H), ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, W / 2);
+    g.addColorStop(0, 'rgba(255,226,140,0.55)');
+    g.addColorStop(0.45, 'rgba(255,196,80,0.28)');
+    g.addColorStop(1, 'rgba(255,180,40,0)');
+    ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(1, 0.62); ctx.translate(-W / 2, -H / 2);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore();
+    return c;
+  }
+
+  return { paintGround, makeCoin, makeWorker, makeSpark, makeGlow, makePine, makeTree, makeBush, makeRock, makeShadow, makeWaterfall,
            diamond, poly, shade, mix, alpha, cv, rnd, rint, pick, toRgb };
 })();
 /* ===========================================================
@@ -1016,17 +1119,100 @@ const BuildingArt = (function () {
 
   const painters = { townhall, mine, cannon, wall };
 
-  /* تسجيل التيكستشرات + صور مصغّرة للأزرار */
+  /* ---------- زينة المستويات الأعلى ---------- */
+  function levelAccents(res, level, cols, rows) {
+    const c = cv(res.w, res.h), ctx = c.getContext('2d');
+    ctx.drawImage(res.canvas, 0, 0);
+    const cx = res.w / 2, baseY = res.baseY;
+    const hw = cols * HW, hh = rows * HH;
+
+    // هالة ذهبية عند القاعدة
+    const gl = ctx.createRadialGradient(cx, baseY, 8, cx, baseY, hw * 1.25);
+    gl.addColorStop(0, 'rgba(255,214,120,0.35)');
+    gl.addColorStop(0.55, 'rgba(255,190,70,0.16)');
+    gl.addColorStop(1, 'rgba(255,180,40,0)');
+    ctx.save();
+    ctx.translate(cx, baseY); ctx.scale(1, 0.55); ctx.translate(-cx, -baseY);
+    ctx.fillStyle = gl;
+    ctx.beginPath(); ctx.arc(cx, baseY, hw * 1.25, 0, 6.3); ctx.fill();
+    ctx.restore();
+
+    // شريط ذهبي على حرف القاعدة
+    const gold = ctx.createLinearGradient(cx - hw, baseY - hh, cx + hw, baseY + hh);
+    gold.addColorStop(0, '#fff0b8'); gold.addColorStop(0.5, '#f3c04a'); gold.addColorStop(1, '#a9750f');
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = level >= 3 ? 8 : 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - hw * 0.9, baseY - 2);
+    ctx.lineTo(cx, baseY + hh * 0.9);
+    ctx.lineTo(cx + hw * 0.9, baseY - 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,230,0.6)'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx - hw * 0.9, baseY - 5);
+    ctx.lineTo(cx, baseY + hh * 0.9 - 4);
+    ctx.lineTo(cx + hw * 0.9, baseY - 5);
+    ctx.stroke();
+
+    // رايات على الطرفين
+    const banner = (bx, by, flip) => {
+      ctx.strokeStyle = '#6b4a25'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, by - 58); ctx.stroke();
+      const g2 = ctx.createLinearGradient(bx, by - 58, bx + flip * 34, by - 40);
+      g2.addColorStop(0, '#e04a3a'); g2.addColorStop(1, '#8e2318');
+      ctx.fillStyle = g2;
+      ctx.beginPath();
+      ctx.moveTo(bx + flip * 2, by - 58);
+      ctx.quadraticCurveTo(bx + flip * 24, by - 52, bx + flip * 34, by - 44);
+      ctx.quadraticCurveTo(bx + flip * 20, by - 36, bx + flip * 2, by - 34);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#f3c14a';
+      ctx.beginPath(); ctx.arc(bx, by - 58, 3.4, 0, 6.3); ctx.fill();
+    };
+    banner(cx - hw * 0.82, baseY - 4, -1);
+    banner(cx + hw * 0.82, baseY - 4, 1);
+
+    if (level >= 3) {
+      // شعار ذهبي في المقدمة
+      const by2 = baseY + hh * 0.62;
+      ctx.fillStyle = '#f3c14a';
+      ctx.beginPath();
+      ctx.moveTo(cx, by2 - 22); ctx.lineTo(cx + 16, by2);
+      ctx.lineTo(cx, by2 + 22); ctx.lineTo(cx - 16, by2); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#a9750f'; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,235,0.85)';
+      ctx.beginPath(); ctx.arc(cx - 4, by2 - 6, 3.2, 0, 6.3); ctx.fill();
+      // بريق
+      for (let i = 0; i < 8; i++) {
+        const sx = cx + rnd(-hw * 0.7, hw * 0.7), sy = baseY - rnd(10, 80);
+        ctx.strokeStyle = 'rgba(255,246,190,0.9)'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(sx - 5, sy); ctx.lineTo(sx + 5, sy); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(sx, sy - 5); ctx.lineTo(sx, sy + 5); ctx.stroke();
+      }
+    }
+    return { canvas: c, baseY: res.baseY, w: res.w, h: res.h };
+  }
+
+  /* تسجيل التيكستشرات (٣ مستويات لكل مبنى) + صور مصغّرة للأزرار */
   function register(scene, onIcon) {
     Object.keys(painters).forEach(key => {
-      const res = painters[key]();
-      if (!scene.textures.exists(key)) {
-        scene.textures.addCanvas(key, res.canvas);
+      const base = painters[key]();
+      const def = BUILDINGS[key];
+      for (let level = 1; level <= ECONOMY.maxLevel; level++) {
+        const res = level === 1 ? base : levelAccents(base, level, def.cols, def.rows);
+        const texKey = key + '_' + level;
+        if (!scene.textures.exists(texKey)) scene.textures.addCanvas(texKey, res.canvas);
+        if (level === 1) {
+          def.originY = base.baseY / base.h;
+          def.baseH = base.h;
+          def.baseW = base.w;
+        }
       }
-      res.originY = res.baseY / res.h;
+      if (!scene.textures.exists(key)) scene.textures.addCanvas(key, base.canvas);
 
-      // صورة مصغّرة: نقصّ حدود الرسم الفعلية
-      const src = res.canvas, sctx = src.getContext('2d');
+      // صورة مصغّرة من المستوى الأول
+      const src = base.canvas, sctx = src.getContext('2d');
       const img = sctx.getImageData(0, 0, src.width, src.height).data;
       let minX = src.width, minY = src.height, maxX = 0, maxY = 0;
       for (let y = 0; y < src.height; y += 2) {
@@ -1042,8 +1228,8 @@ const BuildingArt = (function () {
       const scale = Math.min(112 / bw, 112 / bh);
       tctx.drawImage(src, minX, minY, bw, bh,
         64 - (bw * scale) / 2, 64 - (bh * scale) / 2, bw * scale, bh * scale);
+      def.topOffset = base.baseY - minY;
       if (onIcon) onIcon(key, thumb.toDataURL('image/png'));
-      BUILDINGS[key].originY = res.originY;
     });
   }
 
@@ -1082,6 +1268,10 @@ class WorldScene extends Phaser.Scene {
     dg.addColorStop(1, 'rgba(198,182,150,0)');
     dctx.fillStyle = dg; dctx.fillRect(0, 0, 64, 64);
     if (!this.textures.exists('dust')) this.textures.addCanvas('dust', dust);
+
+    // تيكستشرات المرحلة ٢
+    const p2tex = { coin: Art.makeCoin(), worker: Art.makeWorker(), spark: Art.makeSpark(), glow: Art.makeGlow() };
+    Object.keys(p2tex).forEach(k => { if (!this.textures.exists(k)) this.textures.addCanvas(k, p2tex[k]); });
 
     /* ---------- الأشجار والصخور ---------- */
     const decorTex = {
@@ -1147,8 +1337,10 @@ class WorldScene extends Phaser.Scene {
     this.bindCamera();
     this.scale.on('resize', () => this.onResize());
 
-    /* ---------- تشغيل نظام البناء ---------- */
+    /* ---------- تشغيل نظام البناء والاقتصاد ---------- */
     BuildSystem.init(this);
+    Economy.init(this);
+    Phase2.init(this);
 
     const loader = document.getElementById('loader');
     if (loader) loader.classList.add('hide');
@@ -1276,10 +1468,12 @@ class WorldScene extends Phaser.Scene {
         if (this.activePointers().length === 0) return;
       }
       if (BuildSystem.isPlacing()) { BuildSystem.onUp(p); return; }
+      const moved = this.drag ? this.drag.moved : 0;
       this.drag = null;
+      if (moved < 14) Phase2.handleTap(p);
     };
     this.input.on('pointerup', endDrag);
-    this.input.on('pointerupoutside', endDrag);
+    this.input.on('pointerupoutside', () => { this.drag = null; this.pinching = null; });
 
     this.input.on('wheel', (p, objs, dx, dy) => {
       const cam2 = this.cameras.main;
@@ -1335,7 +1529,7 @@ class WorldScene extends Phaser.Scene {
       .setAlpha(0.55)
       .setDepth(w.y - 0.5);
 
-    const spr = this.add.image(w.x, w.y, type)
+    const spr = this.add.image(w.x, w.y, type + '_1')
       .setOrigin(0.5, def.originY)
       .setDepth(w.y);
 
@@ -1362,12 +1556,20 @@ class WorldScene extends Phaser.Scene {
     for (let c = c0; c < c0 + def.cols; c++) {
       for (let r = r0; r < r0 + def.rows; r++) this.occupied[c + ',' + r] = true;
     }
-    this.placed.push({ type, c0, r0, spr, shadow });
-    return spr;
+    const rec = {
+      type, c0, r0, spr, shadow,
+      level: 1,
+      power: UPGRADE[type].power(1),
+      packs: 0, prodTimer: 0, bubble: null,
+      upgrading: null, bar: null, workers: [], sparkTimer: null
+    };
+    this.placed.push(rec);
+    return rec;
   }
 
   update(time, delta) {
     if (this.fall) this.fall.tilePositionY -= delta * 0.16;
+    if (typeof Phase2 !== 'undefined') Phase2.tick(delta);
   }
 }
 /* ===========================================================
@@ -1393,6 +1595,7 @@ const BuildSystem = {
 
   select(type) {
     if (!BUILDINGS[type]) return;
+    if (typeof Phase2 !== 'undefined') Phase2.deselect();
     this.type = type;
     if (this.ghost) this.ghost.destroy();
     const def = BUILDINGS[type];
@@ -1523,6 +1726,395 @@ const BuildSystem = {
     const def = BUILDINGS[this.type];
     toast('تم بناء ' + def.name);
     this.onMove(p);
+  }
+};
+/* ===========================================================
+   economy.js — المرحلة ٢: الاقتصاد، التحديد، والترقية
+   =========================================================== */
+const Economy = {
+  init(scene) {
+    this.scene = scene;
+    this.coins = ECONOMY.startCoins;
+    this.countEl = document.getElementById('coin-count');
+    this.chestEl = document.getElementById('chest');
+    this.updateHud();
+  },
+  updateHud() {
+    if (this.countEl) this.countEl.textContent = Math.floor(this.coins).toLocaleString('en-US');
+    if (typeof Phase2 !== 'undefined' && Phase2.selected) Phase2.refreshPanel();
+  },
+  add(n) {
+    this.coins += n;
+    this.updateHud();
+    if (this.chestEl) {
+      this.chestEl.classList.remove('pop');
+      void this.chestEl.offsetWidth;
+      this.chestEl.classList.add('pop');
+    }
+  },
+  spend(n) {
+    if (this.coins < n) return false;
+    this.coins -= n;
+    this.updateHud();
+    return true;
+  }
+};
+
+const Phase2 = {
+  init(scene) {
+    this.scene = scene;
+    this.selected = null;
+    this.panel = document.getElementById('panel');
+    this.buildbar = document.getElementById('buildbar');
+    this.flyLayer = scene.add.container(0, 0).setScrollFactor(0).setDepth(30000);
+
+    this.glow = scene.add.image(0, 0, 'glow')
+      .setDepth(-4000).setVisible(false).setAlpha(0.85);
+    this.ring = scene.add.graphics().setDepth(-3999).setVisible(false);
+
+    this.bindPanel();
+  },
+
+  /* ---------- أدوات ---------- */
+  worldToScreen(x, y) {
+    const cam = this.scene.cameras.main;
+    const wv = cam.worldView;
+    return { x: (x - wv.x) * cam.zoom, y: (y - wv.y) * cam.zoom };
+  },
+  chestPoint() {
+    const el = document.getElementById('chest');
+    if (!el) return { x: 60, y: 40 };
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  },
+  topOf(b) {
+    const def = BUILDINGS[b.type];
+    const scale = b.spr.scaleY;
+    return { x: b.spr.x, y: b.spr.y - (def.topOffset || def.baseH * def.originY) * scale };
+  },
+  clampToView(x, y, margin) {
+    const cam = this.scene.cameras.main;
+    const wv = cam.worldView;
+    const m = (margin || 40) / cam.zoom;
+    return {
+      x: Math.max(wv.x + m, Math.min(wv.x + wv.width - m, x)),
+      y: Math.max(wv.y + m, y)
+    };
+  },
+
+  /* ---------- الاقتصاد: إنتاج المنجم ---------- */
+  tick(dt) {
+    const mine = ECONOMY.mine;
+    this.scene.placed.forEach(b => {
+      if (b.type === 'mine' && !b.upgrading) {
+        const cap = mine.cap(b.level);
+        if (b.packs < cap) {
+          b.prodTimer += dt;
+          if (b.prodTimer >= mine.interval(b.level)) {
+            b.prodTimer = 0;
+            b.packs++;
+            this.showBubble(b);
+          }
+        }
+      }
+      if (b.upgrading) this.tickUpgrade(b, dt);
+    });
+  },
+
+  showBubble(b) {
+    if (!b.bubble) {
+      const t0 = this.topOf(b);
+      const top = this.clampToView(t0.x, t0.y - 26, 46);
+      const cont = this.scene.add.container(top.x, top.y).setDepth(20000);
+      const coin = this.scene.add.image(0, 0, 'coin').setScale(0.62);
+      const halo = this.scene.add.image(0, 0, 'glow').setScale(0.28).setAlpha(0.75);
+      const txt = this.scene.add.text(0, 1, '1', {
+        fontFamily: 'system-ui, Tahoma, sans-serif', fontSize: '15px', color: '#3a2400',
+        fontStyle: 'bold'
+      }).setOrigin(0.5);
+      cont.add([halo, coin, txt]);
+      cont.setData('txt', txt);
+      b.bubble = cont;
+      this.scene.tweens.add({
+        targets: cont, y: top.y - 8, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut'
+      });
+    }
+    b.bubble.setVisible(true);
+    b.bubble.getData('txt').setText(String(b.packs));
+    b.bubble.setScale(1.25);
+    this.scene.tweens.add({ targets: b.bubble, scale: 1, duration: 260, ease: 'Back.easeOut' });
+  },
+
+  hideBubble(b) {
+    if (b.bubble) b.bubble.setVisible(false);
+  },
+
+  collect(b) {
+    if (!b.packs) return;
+    const packs = b.packs;
+    const value = ECONOMY.mine.value(b.level) * packs;
+    b.packs = 0;
+    this.hideBubble(b);
+    const n = Math.min(packs * 3, 9);
+    for (let i = 0; i < n; i++) this.flyCoin(b, i * 60);
+    this.scene.time.delayedCall(n * 60 + 380, () => {
+      Economy.add(value);
+      toast('+' + value + ' ذهب');
+    });
+  },
+
+  flyCoin(b, delay) {
+    const top = this.topOf(b);
+    const from = this.worldToScreen(top.x, top.y);
+    const to = this.chestPoint();
+    const coin = this.scene.add.image(from.x, from.y, 'coin')
+      .setScrollFactor(0).setDepth(30001).setScale(0.5);
+    this.flyLayer.add(coin);
+    const midX = (from.x + to.x) / 2 + Art.rnd(-70, 70);
+    const midY = Math.min(from.y, to.y) - Art.rnd(60, 150);
+    const state = { t: 0 };
+    this.scene.tweens.add({
+      targets: state, t: 1, delay, duration: 720, ease: 'Sine.easeIn',
+      onUpdate: () => {
+        const t = state.t, u = 1 - t;
+        coin.x = u * u * from.x + 2 * u * t * midX + t * t * to.x;
+        coin.y = u * u * from.y + 2 * u * t * midY + t * t * to.y;
+        coin.setScale(0.5 - 0.28 * t);
+        coin.setAngle(t * 220);
+      },
+      onComplete: () => coin.destroy()
+    });
+  },
+
+  /* ---------- التحديد ---------- */
+  handleTap(p) {
+    const wx = p.worldX, wy = p.worldY;
+
+    // فقاعات الذهب الأول
+    for (const b of this.scene.placed) {
+      if (b.bubble && b.bubble.visible) {
+        const bx = b.bubble.x, by = b.bubble.y;
+        if (Math.hypot(wx - bx, wy - by) < 46) { this.collect(b); return true; }
+      }
+    }
+    // المباني
+    let hit = null;
+    this.scene.placed.forEach(b => {
+      const r = b.spr.getBounds();
+      if (Phaser.Geom.Rectangle.Contains(r, wx, wy)) {
+        if (!hit || b.spr.depth > hit.spr.depth) hit = b;
+      }
+    });
+    if (hit) { this.select(hit); return true; }
+    this.deselect();
+    return false;
+  },
+
+  select(b) {
+    this.selected = b;
+    const def = BUILDINGS[b.type];
+    const s = b.spr.scaleY;
+    this.glow.setVisible(true)
+      .setPosition(b.spr.x, b.spr.y - 6)
+      .setScale((def.cols * 0.62) * s, (def.cols * 0.42) * s);
+    this.scene.tweens.killTweensOf(this.glow);
+    this.scene.tweens.add({
+      targets: this.glow, alpha: { from: 0.55, to: 0.95 }, duration: 900,
+      yoyo: true, repeat: -1, ease: 'Sine.easeInOut'
+    });
+
+    this.drawRing(b, 1);
+    this.scene.tweens.addCounter({
+      from: 0, to: 1, duration: 1100, yoyo: true, repeat: -1,
+      onUpdate: tw => { if (this.selected === b) this.drawRing(b, 0.55 + 0.45 * tw.getValue()); }
+    });
+
+    this.openPanel(b);
+  },
+
+  drawRing(b, alpha) {
+    const def = BUILDINGS[b.type];
+    const hw = def.cols * HW, hh = def.rows * HH;
+    const cx = b.spr.x, cy = b.spr.y;
+    const g = this.ring;
+    g.clear();
+    g.setVisible(true);
+    for (let i = 0; i < 3; i++) {
+      const k = 1 + i * 0.06;
+      g.lineStyle(3 - i * 0.7, 0xffd977, alpha * (1 - i * 0.25));
+      Art.diamond(g, cx, cy, hw * k, hh * k);
+      g.strokePath();
+    }
+  },
+
+  deselect() {
+    if (!this.selected) return;
+    this.selected = null;
+    this.glow.setVisible(false);
+    this.ring.clear();
+    this.ring.setVisible(false);
+    if (this.panel) this.panel.hidden = true;
+    if (this.buildbar) this.buildbar.classList.remove('hidden');
+  },
+
+  /* ---------- لوحة الخيارات ---------- */
+  bindPanel() {
+    const up = document.getElementById('p-upgrade');
+    if (up) up.addEventListener('click', () => {
+      if (this.selected) this.startUpgrade(this.selected);
+    });
+    const close = document.getElementById('p-close');
+    if (close) close.addEventListener('click', () => this.deselect());
+  },
+
+  openPanel(b) {
+    if (!this.panel) return;
+    this.panel.hidden = false;
+    if (this.buildbar) this.buildbar.classList.add('hidden');
+    this.refreshPanel();
+  },
+
+  refreshPanel() {
+    const b = this.selected;
+    if (!b || !this.panel) return;
+    const def = BUILDINGS[b.type];
+    document.getElementById('p-name').textContent = def.name;
+    document.getElementById('p-level').textContent = 'مستوى ' + b.level;
+    document.getElementById('p-power').textContent = 'القوة ' + b.power;
+    const up = document.getElementById('p-upgrade');
+    const costEl = document.getElementById('p-cost');
+    const maxed = b.level >= ECONOMY.maxLevel;
+    if (maxed) {
+      up.disabled = true;
+      costEl.textContent = 'أقصى مستوى';
+    } else {
+      const cost = UPGRADE[b.type].cost(b.level);
+      costEl.textContent = cost + '';
+      up.disabled = !!b.upgrading || Economy.coins < cost;
+    }
+    const prog = document.getElementById('p-progress');
+    if (prog) prog.hidden = !b.upgrading;
+  },
+
+  /* ---------- الترقية ---------- */
+  startUpgrade(b) {
+    if (b.upgrading) return;
+    if (b.level >= ECONOMY.maxLevel) { toast('المبنى وصل أقصى مستوى'); return; }
+    const cost = UPGRADE[b.type].cost(b.level);
+    if (!Economy.spend(cost)) { toast('مش معاك ذهب كفاية — اجمع من المنجم'); return; }
+    const dur = UPGRADE[b.type].dur(b.level);
+    b.upgrading = { t: 0, dur };
+    this.makeBar(b);
+    this.spawnWorkers(b);
+    toast('بدأت الترقية — العمال جايين');
+    this.refreshPanel();
+  },
+
+  makeBar(b) {
+    const t0 = this.topOf(b);
+    const top = this.clampToView(t0.x, t0.y - 46, 96);
+    const w = 110, h = 14;
+    const cont = this.scene.add.container(top.x, top.y).setDepth(21000);
+    const bg = this.scene.add.rectangle(0, 0, w, h, 0x1a1207, 0.85).setStrokeStyle(2, 0xffd977, 0.9);
+    const fill = this.scene.add.rectangle(-w / 2 + 2, 0, 0, h - 4, 0x62c462, 1).setOrigin(0, 0.5);
+    const label = this.scene.add.text(0, -18, 'بيتبني…', {
+      fontFamily: 'system-ui, Tahoma, sans-serif', fontSize: '12px', color: '#ffe9b0'
+    }).setOrigin(0.5);
+    cont.add([bg, fill, label]);
+    cont.setData('fill', fill);
+    cont.setData('w', w);
+    b.bar = cont;
+  },
+
+  spawnWorkers(b) {
+    const hall = this.scene.placed.find(x => x.type === 'townhall') || b;
+    const from = { x: hall.spr.x, y: hall.spr.y };
+    b.workers = [];
+    for (let i = 0; i < 2; i++) {
+      const w = this.scene.add.image(from.x, from.y, 'worker')
+        .setOrigin(0.5, 1).setDepth(25000).setScale(0.9);
+      const side = i === 0 ? -1 : 1;
+      const tx = b.spr.x + side * (BUILDINGS[b.type].cols * 34);
+      const ty = b.spr.y + 6;
+      b.workers.push(w);
+      this.scene.tweens.add({
+        targets: w, x: tx, y: ty, duration: 1100 + i * 180, ease: 'Sine.easeInOut',
+        onUpdate: () => { w.setDepth(w.y); },
+        onComplete: () => {
+          // بيشتغل بالشاكوش
+          this.scene.tweens.add({
+            targets: w, angle: { from: -14, to: 10 }, duration: 240,
+            yoyo: true, repeat: -1, ease: 'Sine.easeInOut'
+          });
+          b.sparkTimer = this.scene.time.addEvent({
+            delay: 260, loop: true, callback: () => {
+              if (!b.upgrading) return;
+              const p = this.scene.add.particles(w.x + side * 12, w.y - 26, 'spark', {
+                lifespan: { min: 220, max: 460 },
+                speed: { min: 40, max: 120 },
+                angle: { min: -120, max: -20 },
+                gravityY: 220,
+                scale: { start: 0.7, end: 0 },
+                quantity: 5, emitting: false, blendMode: 'ADD'
+              }).setDepth(26000);
+              p.explode(5);
+              this.scene.time.delayedCall(600, () => p.destroy());
+            }
+          });
+        }
+      });
+    }
+  },
+
+  tickUpgrade(b, dt) {
+    b.upgrading.t += dt;
+    const p = Math.min(1, b.upgrading.t / b.upgrading.dur);
+    if (b.bar) {
+      const w = b.bar.getData('w');
+      const fill = b.bar.getData('fill');
+      fill.width = Math.max(0, (w - 4) * p);
+    }
+    if (p >= 1) this.finishUpgrade(b);
+  },
+
+  finishUpgrade(b) {
+    b.upgrading = null;
+    if (b.sparkTimer) { b.sparkTimer.remove(); b.sparkTimer = null; }
+    if (b.bar) { b.bar.destroy(); b.bar = null; }
+    b.level++;
+    b.power = UPGRADE[b.type].power(b.level);
+    const tex = b.type + '_' + Math.min(b.level, ECONOMY.maxLevel);
+    b.spr.setTexture(tex);
+    const s = 1 + (b.level - 1) * 0.07;
+    b.spr.setScale(1.18, 0.88);
+    this.scene.tweens.add({ targets: b.spr, scaleX: s, scaleY: s, duration: 460, ease: 'Back.easeOut' });
+    if (b.shadow) b.shadow.setScale(BUILDINGS[b.type].cols * 0.62 * s, BUILDINGS[b.type].cols * 0.5 * s);
+
+    // شرار احتفالي
+    const burst = this.scene.add.particles(b.spr.x, b.spr.y - 30, 'spark', {
+      lifespan: { min: 400, max: 900 },
+      speed: { min: 80, max: 260 },
+      angle: { min: 200, max: 340 },
+      gravityY: 260,
+      scale: { start: 1, end: 0 },
+      quantity: 26, emitting: false, blendMode: 'ADD'
+    }).setDepth(26000);
+    burst.explode(26);
+    this.scene.time.delayedCall(1200, () => burst.destroy());
+
+    // العمال يرجعوا
+    (b.workers || []).forEach(w => {
+      this.scene.tweens.killTweensOf(w);
+      w.setAngle(0);
+      const hall = this.scene.placed.find(x => x.type === 'townhall') || b;
+      this.scene.tweens.add({
+        targets: w, x: hall.spr.x, y: hall.spr.y, alpha: 0, duration: 900,
+        ease: 'Sine.easeIn', onComplete: () => w.destroy()
+      });
+    });
+    b.workers = [];
+    toast(BUILDINGS[b.type].name + ' بقى مستوى ' + b.level);
+    if (this.selected === b) this.refreshPanel();
   }
 };
 /* ===========================================================
