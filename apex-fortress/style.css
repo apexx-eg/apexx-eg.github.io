@@ -1,0 +1,62 @@
+:root{
+  --amber:#f5b53d;
+  --amber-deep:#c9821b;
+  --ink:#0d1b12;
+  --panel:rgba(12,26,18,.82);
+  --panel-line:rgba(245,181,61,.28);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1a12;color:#f3f7ef;
+  font-family:system-ui,-apple-system,"Segoe UI",Tahoma,"Noto Naskh Arabic",sans-serif;}
+#game{position:fixed;inset:0}
+#game canvas{display:block;touch-action:none}
+
+#hud{position:fixed;top:0;right:0;left:0;display:flex;align-items:center;justify-content:space-between;
+  padding:calc(10px + env(safe-area-inset-top)) 14px 10px;pointer-events:none;z-index:5;
+  background:linear-gradient(to bottom,rgba(6,16,10,.72),rgba(6,16,10,0));}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:20px;
+  color:#20160a;background:linear-gradient(160deg,#ffd479,#e09a26);
+  box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.65)}
+.brand-text h1{margin:0;font-size:16px;letter-spacing:.2px;font-weight:800;text-shadow:0 2px 6px rgba(0,0,0,.6)}
+.brand-text span{display:block;font-size:11px;color:#a9c3a8;margin-top:2px}
+.chip{font-size:11px;padding:6px 12px;border-radius:999px;background:var(--panel);
+  border:1px solid var(--panel-line);color:#ffd88a;backdrop-filter:blur(6px)}
+
+.hint{position:fixed;top:calc(64px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+  font-size:11.5px;color:#cfe3cb;background:rgba(8,20,13,.62);border:1px solid rgba(255,255,255,.08);
+  padding:6px 12px;border-radius:999px;z-index:5;pointer-events:none;transition:opacity .5s;white-space:nowrap}
+
+#buildbar{position:fixed;right:0;left:0;bottom:0;z-index:6;
+  padding:10px 10px calc(10px + env(safe-area-inset-bottom));
+  background:linear-gradient(to top,rgba(7,18,12,.95),rgba(7,18,12,.72) 60%,rgba(7,18,12,0));
+  display:flex;flex-direction:column;gap:8px;align-items:center}
+.bar-title{font-size:11px;color:#9fbaa0;letter-spacing:.6px}
+.cards{display:flex;gap:8px;width:100%;max-width:560px;justify-content:center}
+.card{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;
+  padding:8px 4px 7px;border-radius:14px;cursor:pointer;
+  background:linear-gradient(180deg,rgba(38,62,42,.95),rgba(22,38,27,.95));
+  border:1px solid rgba(255,255,255,.1);
+  box-shadow:0 6px 16px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.12);
+  color:#e9f2e4;transition:transform .12s,border-color .2s,box-shadow .2s;font-family:inherit}
+.card:active{transform:translateY(1px) scale(.985)}
+.card.active{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber),0 8px 22px rgba(245,181,61,.3),inset 0 1px 0 rgba(255,255,255,.2)}
+.thumb{width:46px;height:46px;display:grid;place-items:center}
+.thumb img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(0,0,0,.55))}
+.card-name{font-size:11.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.card-sub{font-size:10px;color:#9db69c}
+.cancel{align-self:center;margin-top:2px;font-family:inherit;font-size:12px;padding:7px 20px;border-radius:999px;
+  background:rgba(120,30,30,.85);border:1px solid rgba(255,120,120,.4);color:#ffdede;cursor:pointer}
+
+.toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translate(-50%,10px);
+  background:rgba(10,22,14,.94);border:1px solid var(--panel-line);color:#ffe3a8;font-size:12.5px;
+  padding:9px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:7}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+#loader{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;z-index:20;
+  background:radial-gradient(circle at 50% 40%,#1d3f27,#0a1710 70%);transition:opacity .6s;font-size:13px;color:#bcd3b8}
+#loader.hide{opacity:0;pointer-events:none}
+.spinner{width:44px;height:44px;border-radius:50%;border:3px solid rgba(245,181,61,.25);border-top-color:var(--amber);
+  animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (max-width:380px){.card-name{font-size:10.5px}.thumb{width:40px;height:40px}}
