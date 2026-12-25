@@ -19,6 +19,7 @@
       </div>
     </div>
     <div class="hud-right">
+      <div class="chest" id="chest"><span class="coin-ico"></span><span id="coin-count">0</span></div>
       <div class="chip" id="chip-mode">استكشاف</div>
     </div>
   </header>
@@ -52,10 +53,31 @@
     <button id="cancel" class="cancel" hidden>إلغاء</button>
   </nav>
 
+  <section id="panel" class="panel" hidden>
+    <button id="p-close" class="p-close" aria-label="إغلاق">×</button>
+    <div class="p-head">
+      <span id="p-name">مبنى</span>
+      <span id="p-level" class="p-badge">مستوى ١</span>
+    </div>
+    <div class="p-stats"><span id="p-power">القوة ٠</span></div>
+    <button id="p-upgrade" class="p-upgrade">
+      <span>ترقية</span>
+      <span class="cost"><i class="coin-ico"></i><span id="p-cost">0</span></span>
+    </button>
+    <div id="p-progress" class="p-progress" hidden>جاري الترقية…</div>
+  </section>
+
   <div id="toast" class="toast"></div>
   <div id="loader"><div class="spinner"></div><p>بنجهّز الأرض…</p></div>
 
   <script src="phaser.min (2).js"></script>
   <script src="game.js"></script>
+  
+  
+  
+  
+  
+  
+  
 </body>
 </html>
