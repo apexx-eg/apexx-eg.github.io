@@ -61,6 +61,36 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1a12;color:#f3f7ef;
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (max-width:380px){.card-name{font-size:10.5px}.thumb{width:40px;height:40px}}
 
-/* كروت البناء: اسم المبنى في سطرين على الشاشات الضيقة */
-.card-name{white-space:normal;line-height:1.15;text-align:center;min-height:2.3em;display:flex;align-items:center;justify-content:center}
-@media (max-width:420px){.card{padding:7px 3px 6px}.card-name{font-size:10px}.thumb{width:38px;height:38px}}
+/* ================= المرحلة ٢: الخزنة ولوحة المبنى ================= */
+.hud-right{display:flex;align-items:center;gap:8px}
+.chest{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;
+  background:linear-gradient(180deg,rgba(58,42,14,.95),rgba(34,24,8,.95));
+  border:1px solid rgba(245,181,61,.55);box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,220,150,.25);
+  color:#ffe6a8;font-size:13px;font-weight:800;transition:transform .18s}
+.chest.pop{transform:scale(1.12)}
+.coin-ico{width:15px;height:15px;border-radius:50%;display:inline-block;
+  background:radial-gradient(circle at 35% 30%,#fff3b8,#f5c542 45%,#b47a12);
+  box-shadow:inset 0 0 0 1.5px rgba(120,80,10,.55),0 0 6px rgba(255,200,80,.55)}
+
+#buildbar.hidden{display:none}
+
+.panel{position:fixed;right:10px;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:7;
+  max-width:520px;margin:0 auto;padding:12px 14px 14px;border-radius:18px;
+  background:linear-gradient(180deg,rgba(30,48,34,.97),rgba(16,30,20,.97));
+  border:1px solid rgba(245,181,61,.35);box-shadow:0 10px 30px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.1)}
+.p-close{position:absolute;top:8px;left:10px;width:28px;height:28px;border-radius:50%;border:1px solid rgba(255,255,255,.18);
+  background:rgba(0,0,0,.25);color:#ffd9d9;font-size:17px;line-height:1;cursor:pointer;font-family:inherit}
+.p-head{display:flex;align-items:center;gap:8px;justify-content:center}
+#p-name{font-size:15px;font-weight:800;color:#fff4d8}
+.p-badge{font-size:11px;padding:3px 9px;border-radius:999px;background:rgba(245,181,61,.18);
+  border:1px solid rgba(245,181,61,.45);color:#ffd88a}
+.p-stats{text-align:center;font-size:11.5px;color:#a9c3a8;margin-top:4px}
+.p-upgrade{margin-top:10px;width:100%;display:flex;align-items:center;justify-content:center;gap:10px;
+  padding:11px;border-radius:12px;font-family:inherit;font-size:14px;font-weight:800;cursor:pointer;
+  color:#241604;background:linear-gradient(180deg,#ffd479,#e09a26);border:none;
+  box-shadow:0 6px 16px rgba(224,154,38,.35),inset 0 1px 0 rgba(255,255,255,.6)}
+.p-upgrade:disabled{filter:grayscale(.65) brightness(.75);cursor:not-allowed;box-shadow:none}
+.p-upgrade .cost{display:flex;align-items:center;gap:5px;font-size:13px}
+.p-upgrade .cost .coin-ico{width:13px;height:13px}
+.p-progress{margin-top:8px;text-align:center;font-size:11.5px;color:#ffd88a}
+@media (max-width:420px){.chest{font-size:12px;padding:5px 10px}.chip{display:none}}
