@@ -4,8 +4,8 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#16351f" />
-<title>قلعة أپيكس — المرحلة ١</title>
-<link rel="stylesheet" href="style.css" />
+<title>قلعة أپيكس — المرحلة ٣</title>
+<link rel="stylesheet" href="style3.css" />
 </head>
 <body>
   <div id="game"></div>
@@ -15,10 +15,11 @@
       <div class="logo">A</div>
       <div class="brand-text">
         <h1>قلعة أپيكس</h1>
-        <span>المرحلة ١ · الأرض والبناء</span>
+        <span>المرحلة ٣ · القتال والمعارك</span>
       </div>
     </div>
     <div class="hud-right">
+      <button id="attack" class="attack"><span class="atk-ico">⚔</span><span>هجوم</span></button>
       <div class="chest" id="chest"><span class="coin-ico"></span><span id="coin-count">0</span></div>
       <div class="chip" id="chip-mode">استكشاف</div>
     </div>
@@ -46,7 +47,17 @@
       </button>
       <button class="card" data-type="cannon">
         <span class="thumb" data-icon="cannon"></span>
-        <span class="card-name">برج الدفاع</span>
+        <span class="card-name">المدفع الثقيل</span>
+        <span class="card-sub">٢×٢</span>
+      </button>
+      <button class="card" data-type="archer">
+        <span class="thumb" data-icon="archer"></span>
+        <span class="card-name">برج الرماة</span>
+        <span class="card-sub">٢×٢</span>
+      </button>
+      <button class="card" data-type="wizard">
+        <span class="thumb" data-icon="wizard"></span>
+        <span class="card-name">برج الساحر</span>
         <span class="card-sub">٢×٢</span>
       </button>
     </div>
@@ -67,17 +78,21 @@
     <div id="p-progress" class="p-progress" hidden>جاري الترقية…</div>
   </section>
 
+  <div id="wave" class="wave" hidden>
+    <span class="w-title" id="wave-title">الموجة ١</span>
+    <span class="w-sub" id="wave-sub">٠ أعداء</span>
+  </div>
+
   <div id="toast" class="toast"></div>
+  <div id="rotate">
+    <div class="rot-ico">📱</div>
+    <p>لفّ الموبايل بالعرض عشان تلعب صح</p>
+    <button id="rotate-go">شغّل بالعرض</button>
+  </div>
+
   <div id="loader"><div class="spinner"></div><p>بنجهّز الأرض…</p></div>
 
   <script src="phaser.min (2).js"></script>
-  <script src="game.js"></script>
-  
-  
-  
-  
-  
-  
-  
+  <script src="game3.js"></script>
 </body>
 </html>
