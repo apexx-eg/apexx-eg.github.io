@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#16351f" />
+<title>قلعة أپيكس — المرحلة ١</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game"></div>
+
+  <header id="hud">
+    <div class="brand">
+      <div class="logo">A</div>
+      <div class="brand-text">
+        <h1>قلعة أپيكس</h1>
+        <span>المرحلة ١ · الأرض والبناء</span>
+      </div>
+    </div>
+    <div class="hud-right">
+      <div class="chip" id="chip-mode">استكشاف</div>
+    </div>
+  </header>
+
+  <div id="hint" class="hint">اسحب بإصبعك لتحريك الكاميرا · قرّب بإصبعين أو بعجلة الماوس</div>
+
+  <nav id="buildbar">
+    <div class="bar-title">ابنِ قاعدتك</div>
+    <div class="cards" id="cards">
+      <button class="card" data-type="townhall">
+        <span class="thumb" data-icon="townhall"></span>
+        <span class="card-name">البيت الرئيسي</span>
+        <span class="card-sub">٣×٣</span>
+      </button>
+      <button class="card" data-type="mine">
+        <span class="thumb" data-icon="mine"></span>
+        <span class="card-name">منجم الذهب</span>
+        <span class="card-sub">٢×٢</span>
+      </button>
+      <button class="card" data-type="wall">
+        <span class="thumb" data-icon="wall"></span>
+        <span class="card-name">سور حجري</span>
+        <span class="card-sub">١×١</span>
+      </button>
+      <button class="card" data-type="cannon">
+        <span class="thumb" data-icon="cannon"></span>
+        <span class="card-name">برج الدفاع</span>
+        <span class="card-sub">٢×٢</span>
+      </button>
+    </div>
+    <button id="cancel" class="cancel" hidden>إلغاء</button>
+  </nav>
+
+  <div id="toast" class="toast"></div>
+  <div id="loader"><div class="spinner"></div><p>بنجهّز الأرض…</p></div>
+
+  <script src="phaser.min.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
