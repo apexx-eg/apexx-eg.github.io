@@ -5,8 +5,8 @@ const ISO = { W: 128, H: 64 };          // مقاس البلاطة الأيزو�
 const HW = ISO.W / 2, HH = ISO.H / 2;   // نصف العرض ونصف الارتفاع
 
 const MAP = {
-  cols: 12,          // مساحة البناء
-  rows: 12,
+  cols: 16,          // مساحة البناء
+  rows: 16,
   ring: 3            // حلقة الغابة والصخور حوالين مساحة البناء
 };
 
@@ -2565,7 +2565,7 @@ class WorldScene extends Phaser.Scene {
     const mapCenter = tileToWorld((MAP.cols - 1) / 2, (MAP.rows - 1) / 2);
     this.minZoom = 0.34;
     this.maxZoom = 1.7;
-    const fit = Math.min(this.scale.width / 1500, this.scale.height / 1250);
+    const fit = Math.min(this.scale.width / 2150, this.scale.height / 1800);
     this.defaultZoom = Phaser.Math.Clamp(Math.max(fit, this.scale.width / 1000), 0.42, 1.15);
     cam.setZoom(this.defaultZoom);
     cam.centerOn(mapCenter.x, mapCenter.y);
@@ -2764,8 +2764,8 @@ class WorldScene extends Phaser.Scene {
   onResize() {
     const cam = this.cameras.main;
     this.defaultZoom = Phaser.Math.Clamp(Math.max(
-      Math.min(this.scale.width / 1500, this.scale.height / 1250),
-      this.scale.width / 1000), 0.42, 1.15);
+      Math.min(this.scale.width / 2150, this.scale.height / 1800),
+      this.scale.width / 1300), 0.34, 1.15);
   }
 
   /* ---------- إضافة مبنى للعالم ---------- */
@@ -4424,7 +4424,7 @@ const Screens = {
     if (loadSave) this.load();
     else this.save();
     this.refreshMenu();
-    Juice.banner('قلعة أپيكس', '#ffe9b0');
+    Juice.banner('باستيون', '#ffe9b0');
     Sfx.build();
     const hint = document.getElementById('hint');
     if (hint) { hint.style.opacity = '1'; setTimeout(() => { hint.style.opacity = '0'; }, 7000); }
