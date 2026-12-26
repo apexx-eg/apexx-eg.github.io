@@ -4,8 +4,8 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#16351f" />
-<title>قلعة أپيكس — المرحلة ٣</title>
-<link rel="stylesheet" href="style3.css" />
+<title>قلعة أپيكس — المرحلة ٤</title>
+<link rel="stylesheet" href="app4.css" />
 </head>
 <body>
   <div id="game"></div>
@@ -15,7 +15,7 @@
       <div class="logo">A</div>
       <div class="brand-text">
         <h1>قلعة أپيكس</h1>
-        <span>المرحلة ٣ · القتال والمعارك</span>
+        <span>المرحلة ٤ · الصوت والحفظ</span>
       </div>
     </div>
     <div class="hud-right">
@@ -84,6 +84,39 @@
   </div>
 
   <div id="toast" class="toast"></div>
+  <div id="menu" class="menu">
+    <div class="menu-bg"></div>
+    <button id="btn-sound" class="sound" aria-label="الصوت">🔊</button>
+    <div class="menu-inner">
+      <div class="menu-crest">A</div>
+      <h1 class="menu-title">قلعة أپيكس</h1>
+      <p class="menu-sub">ابنِ قلعتك · درّب دفاعاتك · اصدّ الموجات</p>
+      <div class="menu-buttons">
+        <button id="btn-start" class="menu-btn primary">ابدأ اللعب</button>
+        <button id="btn-continue" class="menu-btn ghost" hidden>
+          <span>استكمال القلعة</span>
+          <small id="continue-sub">٠ مبنى</small>
+        </button>
+      </div>
+      <div class="menu-foot"><span id="menu-best">قلعة جديدة</span><span>المرحلة ٤ · الصوت والحفظ</span></div>
+    </div>
+  </div>
+
+  <section id="summary" class="summary" hidden>
+    <div class="sum-card">
+      <div class="sum-title" id="sum-title">انتصار!</div>
+      <div class="sum-sub" id="sum-sub">صدّيت الموجة</div>
+      <div class="sum-stars" id="sum-stars"></div>
+      <div class="sum-rows">
+        <div class="sum-row"><span>أعداء اتقتلوا</span><b id="sum-kills">0</b></div>
+        <div class="sum-row"><span>مباني اتهدت</span><b id="sum-lost">0</b></div>
+        <div class="sum-row"><span>موارد منهوبة</span><b id="sum-loot">0</b></div>
+        <div class="sum-row"><span>الموجة</span><b id="sum-wave">1</b></div>
+      </div>
+      <button id="sum-btn" class="menu-btn primary">تمام</button>
+    </div>
+  </section>
+
   <div id="rotate">
     <div class="rot-ico">📱</div>
     <p>لفّ الموبايل بالعرض عشان تلعب صح</p>
@@ -93,6 +126,6 @@
   <div id="loader"><div class="spinner"></div><p>بنجهّز الأرض…</p></div>
 
   <script src="phaser.min (2).js"></script>
-  <script src="game3.js"></script>
+  <script src="app4.js"></script>
 </body>
 </html>
