@@ -1645,8 +1645,11 @@ class WorldScene extends Phaser.Scene {
     Phase2.init(this);
     Combat.init(this);
     Juice.init(this);
+    if (typeof Pool !== 'undefined') Pool.init(this);
     if (typeof Spells !== 'undefined') Spells.init(this);
     if (typeof Hero !== 'undefined') Hero.init(this);
+    if (typeof Campaign !== 'undefined') Campaign.init(this);
+    if (typeof Survival !== 'undefined') Survival.init(this);
     Screens.init(this);
 
     const loader = document.getElementById('loader');
@@ -1786,6 +1789,10 @@ class WorldScene extends Phaser.Scene {
       this.drag = null;
       this.pinching = null;
       if (BuildSystem.isPlacing()) { BuildSystem.onUp(p); return; }
+      if (typeof Campaign !== 'undefined' && Campaign.active && Campaign.aiming) {
+        if (moved < 14) Campaign.deployAt(p.worldX, p.worldY);
+        return;
+      }
       if (typeof Spells !== 'undefined' && Spells.aiming) {
         if (moved < 14) Spells.castAt(p.worldX, p.worldY);
         return;
@@ -1898,6 +1905,7 @@ class WorldScene extends Phaser.Scene {
     if (typeof Combat !== 'undefined') Combat.tick(sdt);
     if (typeof Spells !== 'undefined') Spells.tick(sdt);
     if (typeof Hero !== 'undefined') Hero.tick(sdt);
+    if (typeof Campaign !== 'undefined') Campaign.tick(sdt);
   }
 }
 /* ===========================================================
@@ -3857,6 +3865,62 @@ const UnitArt5 = (function () {
   return { register, heroFrame, dragonFrame };
 })();
 /* ===========================================================
+   pool.js — المرحلة ٦: Object Pooling للقذائف والمؤثرات
+   بدل ما نعمل ونمسح صورة كل طلقة، بناخدها من مخزن ونرجّعها.
+   =========================================================== */
+const Pool = {
+  init(scene) {
+    this.scene = scene;
+    this.images = {};
+    this.live = 0;          // عدد المؤثرات الشغالة دلوقتي
+    this.maxFx = 46;        // سقف المؤثرات عشان الفريم يفضل ثابت
+    this.stats = { taken: 0, reused: 0, skipped: 0 };
+  },
+
+  /* صورة من المخزن */
+  image(tex) {
+    const list = this.images[tex] || (this.images[tex] = []);
+    let spr = list.pop();
+    if (spr && spr.active !== undefined) {
+      this.stats.reused++;
+    } else {
+      spr = this.scene.add.image(0, 0, tex);
+      this.stats.taken++;
+    }
+    spr.setActive(true).setVisible(true);
+    spr.setAlpha(1).setScale(1).setRotation(0).setTint(0xffffff).clearTint();
+    if (spr.blendMode !== undefined) spr.setBlendMode(Phaser.BlendModes.NORMAL);
+    return spr;
+  },
+
+  /* رجّع الصورة للمخزن */
+  free(spr) {
+    if (!spr || !spr.active) return;
+    spr.setActive(false).setVisible(false);
+    const tex = spr.texture ? spr.texture.key : 'unknown';
+    const list = this.images[tex] || (this.images[tex] = []);
+    if (list.length < 160) list.push(spr);
+    else spr.destroy();
+  },
+
+  /* مؤثر متقطع: بيرجع false لو السقف اتعدّى (بنستغنى عن المؤثر بدل ما الفريم يقع) */
+  allowFx() {
+    if (this.live >= this.maxFx) { this.stats.skipped++; return false; }
+    this.live++;
+    this.scene.time.delayedCall(1200, () => { this.live = Math.max(0, this.live - 1); });
+    return true;
+  },
+
+  /* انفجار جزيئات مع سقف */
+  burst(tex, x, y, cfg, count) {
+    if (!this.allowFx()) return null;
+    const em = this.scene.add.particles(x, y, tex, cfg);
+    em.explode(count || 8);
+    this.scene.time.delayedCall(Math.min(2000, (cfg.lifespan && cfg.lifespan.max) || 900), () => em.destroy());
+    return em;
+  }
+};
+/* ===========================================================
    combat.js — المرحلة ٣: القتال، الأبراج، الوحدات، التدمير
    =========================================================== */
 
@@ -3991,6 +4055,7 @@ const Combat = {
     this.wave = 0;
     this.waveActive = false;
     this.kills = 0;
+    this.raid = false;
     this.frames = UnitArt.register(scene);
     if (typeof UnitArt5 !== 'undefined') Object.assign(this.frames, UnitArt5.register(scene));
     // حرس البطل بيستخدم رسم الفارس بحجم أصغر
@@ -4010,6 +4075,7 @@ const Combat = {
     b.maxHp = Math.round((COMBAT.hp[b.type] || 300) * (1 + 0.35 * (b.level - 1)));
     b.hp = b.maxHp;
     b.dead = false;
+    b.owner = b.owner || 'player';
     b.hpBar = null;
     b.crackGfx = null;
     b.burning = false;
@@ -4058,7 +4124,8 @@ const Combat = {
     const T = COMBAT.tower[b.type];
     b.cd -= dt;
     const range = T.range * (1 + 0.06 * (b.level - 1));
-    const target = this.nearestUnit(b.spr.x, b.spr.y, range, T.air !== false);
+    const foeSide = b.owner === 'goblin' ? 'ally' : 'enemy';
+    const target = this.nearestUnit(b.spr.x, b.spr.y, range, T.air !== false, foeSide);
     if (!target) {
       if (b.type === 'cannon' && b.turret) {
         b.turret.rotation += Math.sin(Date.now() / 900) * 0.0008;
@@ -4077,10 +4144,11 @@ const Combat = {
   },
 
   /* canAir=false يعني المدفع الأرضي ميقدرش يضرب الطاير */
-  nearestUnit(x, y, range, canAir) {
+  nearestUnit(x, y, range, canAir, side) {
+    const want = side || 'enemy';
     let best = null, bd = range * range;
     for (const u of this.units) {
-      if (u.state === 'die' || u.side === 'ally') continue;
+      if (u.state === 'die' || u.side !== want) continue;
       if (u.flying && canAir === false) continue;
       const dx = u.x - x, dy = (u.y - 18) - y;
       const d = dx * dx + dy * dy;
@@ -4120,12 +4188,13 @@ const Combat = {
 
   fireTower(b, T, target, m, ang) {
     const dmg = T.dmg * (1 + 0.22 * (b.level - 1));
+    const hitSide = b.owner === 'goblin' ? 'ally' : 'enemy';
     if (T.kind === 'arrow') {
       // قوس فيزيائي حقيقي: بنحسب مكان الهدف المتوقّع
       const dist = Math.hypot(target.x - m.x, target.spr.y - 20 - m.y);
       const flight = 520 + dist * 0.45;
       const lead = { x: target.x + (target.vx || 0) * flight * 0.55, y: target.spr.y - 22 + (target.vy || 0) * flight * 0.4 };
-      this.addShot({ kind: 'arrow', tex: 'arrow', from: m, to: lead, dur: flight, arc: 34 + dist * 0.16, dmg, target, splash: 0 });
+      this.addShot({ kind: 'arrow', tex: 'arrow', from: m, to: lead, dur: flight, arc: 34 + dist * 0.16, dmg, target, splash: 0, hitSide });
       if (typeof Sfx !== 'undefined') Sfx.arrow();
       if (b.turret) {
         b.turret.setTexture('turret_archer_draw');
@@ -4136,7 +4205,7 @@ const Combat = {
       const aim = { x: target.x + (target.vx || 0) * 420 * 0.8, y: target.spr.y - 18 + (target.vy || 0) * 420 * 0.8 };
       if (typeof Sfx !== 'undefined') Sfx.cannon();
       if (typeof Juice !== 'undefined') Juice.hitStop(28, 0.55);
-      this.addShot({ kind: 'ball', tex: 'cball', from: m, to: aim, dur: 420, arc: 46, dmg, target, splash: T.splash });
+      this.addShot({ kind: 'ball', tex: 'cball', from: m, to: aim, dur: 420, arc: 46, dmg, target, splash: T.splash, hitSide });
       // ارتداد لورا
       if (b.turret) {
         const ox = Math.cos(ang) * 14, oy = Math.sin(ang) * 14;
@@ -4173,7 +4242,7 @@ const Combat = {
     } else if (T.kind === 'fire') {
       const aim = { x: target.x + (target.vx || 0) * 620 * 0.7, y: target.spr.y - 18 + (target.vy || 0) * 620 * 0.7 };
       if (typeof Sfx !== 'undefined') Sfx.fire();
-      this.addShot({ kind: 'fire', tex: 'fireball', from: m, to: aim, dur: 620, arc: 70, dmg, target, splash: T.splash });
+      this.addShot({ kind: 'fire', tex: 'fireball', from: m, to: aim, dur: 620, arc: 70, dmg, target, splash: T.splash, hitSide });
       if (b.turret) {
         this.scene.tweens.add({ targets: b.turret, scaleX: 1.12, scaleY: 1.12, duration: 130, yoyo: true });
       }
@@ -4182,8 +4251,8 @@ const Combat = {
 
   /* ================= المقذوفات ================= */
   addShot(o) {
-    const spr = this.scene.add.image(o.from.x, o.from.y, o.tex)
-      .setDepth(26500);
+    const spr = (typeof Pool !== 'undefined' && Pool.scene ? Pool.image(o.tex) : this.scene.add.image(o.from.x, o.from.y, o.tex));
+    spr.setPosition(o.from.x, o.from.y).setDepth(26500);
     if (o.kind === 'arrow') spr.setScale(0.95);
     if (o.kind === 'fire') spr.setBlendMode('ADD').setScale(0.9);
     this.shots.push({ ...o, spr, t: 0 });
@@ -4200,8 +4269,10 @@ const Combat = {
     if (s.kind !== 'ball') s.spr.setRotation(ang);
     else s.spr.setRotation(ang + s.t * 0.02);
     if (s.kind === 'fire' && Math.random() < 0.6) {
-      const ember = this.scene.add.image(x, y, 'spark').setScale(0.5).setDepth(26400).setBlendMode('ADD');
-      this.scene.tweens.add({ targets: ember, alpha: 0, scale: 0.1, duration: 320, onComplete: () => ember.destroy() });
+      const ember = (typeof Pool !== 'undefined' && Pool.scene) ? Pool.image('spark') : this.scene.add.image(x, y, 'spark');
+      ember.setPosition(x, y).setScale(0.5).setDepth(26400).setBlendMode('ADD');
+      this.scene.tweens.add({ targets: ember, alpha: 0, scale: 0.1, duration: 320,
+        onComplete: () => { if (typeof Pool !== 'undefined' && Pool.scene) Pool.free(ember); else ember.destroy(); } });
     }
     if (p >= 1) {
       this.shots.splice(this.shots.indexOf(s), 1);
@@ -4218,11 +4289,15 @@ const Combat = {
         if (typeof Sfx !== 'undefined') Sfx.arrowHit();
         this.damageUnit(t, s.dmg, x, y);
         s.spr.setRotation(s.spr.rotation + 0.2);
-        this.scene.tweens.add({ targets: s.spr, alpha: 0, duration: 220, delay: 60, onComplete: () => s.spr.destroy() });
+        const sp0 = s.spr;
+        this.scene.tweens.add({ targets: sp0, alpha: 0, duration: 220, delay: 60,
+          onComplete: () => { if (typeof Pool !== 'undefined' && Pool.scene) Pool.free(sp0); else sp0.destroy(); } });
       } else {
         // السهم بيغرز في الأرض
         s.spr.setRotation(1.15).setAlpha(1);
-        this.scene.tweens.add({ targets: s.spr, alpha: 0, duration: 900, delay: 900, onComplete: () => s.spr.destroy() });
+        const sp1 = s.spr;
+        this.scene.tweens.add({ targets: sp1, alpha: 0, duration: 900, delay: 900,
+          onComplete: () => { if (typeof Pool !== 'undefined' && Pool.scene) Pool.free(sp1); else sp1.destroy(); } });
         const puff = this.scene.add.particles(x, y, 'dust', {
           lifespan: 420, speed: { min: 10, max: 40 }, scale: { start: 0.3, end: 0 },
           quantity: 4, emitting: false
@@ -4233,25 +4308,26 @@ const Combat = {
       return;
     }
     if (s.kind === 'ball') {
-      s.spr.destroy();
+      if (typeof Pool !== 'undefined' && Pool.scene) Pool.free(s.spr); else s.spr.destroy();
       if (typeof Sfx !== 'undefined') Sfx.boom(false);
       this.explosion(x, y, 0.75, false);
       this.scene.cameras.main.shake(120, 0.003);
-      this.splashDamage(x, y, s.splash || 44, s.dmg);
+      this.splashDamage(x, y, s.splash || 44, s.dmg, s.hitSide);
       return;
     }
     if (s.kind === 'fire') {
-      s.spr.destroy();
+      if (typeof Pool !== 'undefined' && Pool.scene) Pool.free(s.spr); else s.spr.destroy();
       if (typeof Sfx !== 'undefined') Sfx.boom(false);
       this.explosion(x, y, 1.05, true);
       this.scorch(x, y + 10);
-      this.splashDamage(x, y, s.splash || 60, s.dmg);
+      this.splashDamage(x, y, s.splash || 60, s.dmg, s.hitSide);
     }
   },
 
-  splashDamage(x, y, radius, dmg) {
+  splashDamage(x, y, radius, dmg, hitSide) {
+    const want = hitSide || 'enemy';
     for (const u of this.units.slice()) {
-      if (u.state === 'die' || u.side === 'ally') continue;
+      if (u.state === 'die' || u.side !== want) continue;
       const d = Math.hypot(u.x - x, (u.spr.y - 16) - y);
       if (d < radius) {
         const k = 1 - (d / radius) * 0.55;
@@ -4626,6 +4702,7 @@ const Combat = {
     const raging = (u.rageUntil || 0) > now;
     const boost = (u.boostUntil || 0) > now ? HERO.boost : 1;
     const rm = raging ? SPELLS.rage.mult : 1;
+    if (u.raid) { this.tickRaidUnit(u, dt, rm, boost, raging); return; }
     const foe = this.nearestEnemyUnit(u.x, u.y, 1500, false);
     if (!foe) {
       u.mode = 'run';
@@ -4668,6 +4745,54 @@ const Combat = {
       u.x += vx * dt / 1000;
       u.y += vy * dt / 1000;
       u.vx = vx / 1000; u.vy = vy / 1000;
+      if (Math.abs(dx) > 3) u.spr.setScale(Math.abs(u.spr.scaleX) * (dx < 0 ? -1 : 1), Math.abs(u.spr.scaleY));
+      u.mode = 'run';
+    }
+    this.placeUnit(u);
+  },
+
+  nearestGoblin(x, y) {
+    let best = null, bd = 1e9;
+    for (const b of this.scene.placed) {
+      if (b.dead || b.owner !== 'goblin') continue;
+      const d = Math.hypot(b.spr.x - x, b.spr.y - y);
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
+  },
+
+  /* وحدة هجوم على قرية الغيلان: بتمشي على أقرب مبنى وتكسره */
+  tickRaidUnit(u, dt, rm, boost, raging) {
+    const target = this.nearestGoblin(u.x, u.y);
+    if (!target) { u.mode = 'run'; this.placeUnit(u); return; }
+    u.target = target;
+    const ap = this.approachPoint(u, target);
+    const dx = ap.x - u.x, dy = ap.y - u.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const reach = u.type === 'hero' ? 56 : u.type === 'giant' ? 42 : 32;
+    if (d <= reach) {
+      u.mode = 'atk';
+      u.cd -= dt;
+      if (u.cd <= 0) {
+        u.cd = u.rate / rm;
+        if (u.type === 'breaker') { this.breakerBoom(u); return; }
+        this.damageBuilding(target, u.dmg * rm, u);
+        if (typeof Sfx !== 'undefined') (u.type === 'hero' ? Sfx.hammer() : Sfx.sword());
+        if (typeof Pool !== 'undefined' && Pool.scene) {
+          Pool.burst('spark', target.spr.x + Art.rnd(-18, 18), target.spr.y - 16, {
+            lifespan: 320, speed: { min: 40, max: 120 }, gravityY: 200,
+            scale: { start: 0.6, end: 0 }, blendMode: 'ADD'
+          }, 5);
+        }
+        if (u.type === 'hero') {
+          this.scene.cameras.main.shake(110, 0.0028);
+          if (typeof Juice !== 'undefined') Juice.hitStop(30, 0.5);
+        }
+      }
+    } else {
+      const sp = u.speed * boost * (raging ? 1.35 : 1);
+      u.x += (dx / d) * sp * dt / 1000;
+      u.y += (dy / d) * sp * dt / 1000;
       if (Math.abs(dx) > 3) u.spr.setScale(Math.abs(u.spr.scaleX) * (dx < 0 ? -1 : 1), Math.abs(u.spr.scaleY));
       u.mode = 'run';
     }
@@ -4921,6 +5046,7 @@ const Combat = {
     if (typeof Phase2 !== 'undefined' && Phase2.selected === b) Phase2.deselect();
 
     toast(def.name + ' اتهدم!');
+    if (typeof Survival !== 'undefined' && Survival.active && b.type === 'townhall') Survival.onDefeat();
     if (typeof Screens !== 'undefined' && Screens.started) {
       if (b.type === 'townhall') Screens.battleEnd('defeat');
       else Screens.save();
@@ -4954,6 +5080,10 @@ const Combat = {
     if (this.atkBtn) { this.atkBtn.classList.remove('busy'); this.atkBtn.disabled = false; }
     toast('الموجة ' + this.wave + ' اتصدّت! اضغط هجوم للموجة الجاية');
     if (typeof Juice !== 'undefined') { Juice.banner('الموجة اتصدّت', '#b6ffc4'); Juice.shake(180, 0.004); }
+    if (typeof Survival !== 'undefined' && Survival.active) {
+      Survival.onWaveCleared();
+      return;
+    }
     if (typeof Screens !== 'undefined' && Screens.started) Screens.battleEnd('victory');
   }
 };
@@ -4987,7 +5117,7 @@ const Spells = {
   aim(key) {
     if (!this.cd || !SPELLS[key]) return;
     if (typeof Sfx !== 'undefined') Sfx.click();
-    if (!Combat.waveActive) { toast('التعويذات بتشتغل وقت الهجوم بس'); return; }
+    if (!Combat.waveActive && !(typeof Campaign !== 'undefined' && Campaign.active)) { toast('التعويذات بتشتغل وقت الهجوم بس'); return; }
     if (this.cd[key] > 0) { toast(SPELLS[key].name + ' لسه بتتجهّز'); return; }
     if (this.aiming === key) { this.stopAim(); return; }
 
@@ -5159,9 +5289,9 @@ const Spells = {
       btn.style.setProperty('--cool', pct.toFixed(3));
       const label = btn.querySelector('.sp-cd');
       if (label) label.textContent = this.cd[k] > 0 ? Math.ceil(this.cd[k] / 1000) + 'ث' : '';
-      btn.classList.toggle('off', !Combat.waveActive || this.cd[k] > 0);
+      btn.classList.toggle('off', (!Combat.waveActive && !(typeof Campaign !== 'undefined' && Campaign.active)) || this.cd[k] > 0);
     });
-    if (!Combat.waveActive && this.aiming) this.stopAim();
+    if (!Combat.waveActive && !(typeof Campaign !== 'undefined' && Campaign.active) && this.aiming) this.stopAim();
 
     // معاينة مكان التعويذة
     if (this.aiming) {
@@ -5394,6 +5524,374 @@ const Hero = {
       Juice.hitStop(70, 0.25);
     }
     toast('البطل استدعى حرسه واشتدّ!');
+  }
+};
+/* ===========================================================
+   survival.js — المرحلة ٦: وضع التحدي (موجات لا نهائية) + لوحة الصدارة
+   =========================================================== */
+const Survival = {
+  KEY: 'bastion_survival_v1',
+
+  init(scene) {
+    this.scene = scene;
+    this.active = false;
+    this.best = 0;
+    this.runs = [];
+    this.load();
+    this.btn = document.getElementById('btn-survival');
+    this.hud = document.getElementById('survival-hud');
+    this.hudWave = document.getElementById('sv-wave');
+    this.hudBest = document.getElementById('sv-best');
+    if (this.btn) this.btn.addEventListener('click', (e) => { e.preventDefault(); this.toggle(); });
+    this.render();
+  },
+
+  load() {
+    try {
+      const raw = localStorage.getItem(this.KEY);
+      if (raw) {
+        const d = JSON.parse(raw);
+        this.best = d.best || 0;
+        this.runs = Array.isArray(d.runs) ? d.runs : [];
+      }
+    } catch (e) {}
+  },
+
+  save() {
+    try { localStorage.setItem(this.KEY, JSON.stringify({ best: this.best, runs: this.runs.slice(0, 5) })); } catch (e) {}
+  },
+
+  toggle() {
+    if (typeof Sfx !== 'undefined') Sfx.click();
+    if (this.active) this.stop(true);
+    else this.start();
+  },
+
+  start() {
+    if (this.active) return;
+    if (typeof Combat !== 'undefined' && Combat.waveActive) { toast('خلص الموجة الحالية الأول'); return; }
+    this.active = true;
+    Combat.wave = 0;
+    this.render();
+    toast('وضع التحدي: موجات مش هتخلص!');
+    if (typeof Juice !== 'undefined') Juice.banner('وضع التحدي', '#ffd77a');
+    if (typeof Sfx !== 'undefined') Sfx.rally();
+    Combat.startWave();
+  },
+
+  stop(quiet) {
+    this.active = false;
+    this.render();
+    if (!quiet) toast('وضع التحدي وقف');
+  },
+
+  /* الموجة اتصدّت: نبدأ اللي بعدها على طول */
+  onWaveCleared() {
+    if (!this.active) return;
+    const w = Combat.wave;
+    if (w > this.best) { this.best = w; this.save(); }
+    this.render();
+    this.scene.time.delayedCall(1400, () => {
+      if (this.active && !Combat.waveActive) Combat.startWave();
+    });
+  },
+
+  /* خسر البيت الرئيسي */
+  onDefeat() {
+    if (!this.active) return;
+    const w = Combat.wave;
+    if (w > this.best) this.best = w;
+    this.runs.push({ wave: w, ts: Date.now() });
+    this.runs.sort((a, b) => b.wave - a.wave);
+    this.runs = this.runs.slice(0, 5);
+    this.save();
+    this.active = false;
+    this.render();
+  },
+
+  render() {
+    if (this.btn) {
+      this.btn.classList.toggle('on', this.active);
+      this.btn.textContent = this.active ? 'إيقاف التحدي' : 'وضع التحدي';
+    }
+    if (this.hud) this.hud.hidden = !this.active;
+    if (this.hudWave) this.hudWave.textContent = 'الموجة ' + (Combat.wave || 0);
+    if (this.hudBest) this.hudBest.textContent = 'أفضل موجة: ' + (this.best || 0);
+    const list = document.getElementById('sv-list');
+    if (list) {
+      list.innerHTML = (this.runs.length ? this.runs : [{ wave: this.best, ts: Date.now() }])
+        .map((r, i) => '<div class="sv-row"><span>' + (i + 1) + '</span><b>' + (r.wave || 0) + '</b><span>موجة</span></div>')
+        .join('');
+    }
+  }
+};
+/* ===========================================================
+   campaign.js — المرحلة ٦: خريطة الحملة (١٠ قرى غيلان)
+   اللاعب بيهجم على قرية، بينزّل جيشه على الخريطة، بيكسر مبانيها
+   وبيكسب دهب. كل قرية ليها تصميم دفاعي مختلف وصعوبة أعلى.
+   =========================================================== */
+const Campaign = {
+  KEY: 'bastion_campaign_v1',
+  active: false,
+  village: 0,
+  aiming: null,
+
+  init(scene) {
+    this.scene = scene;
+    this.saved = null;
+    this.cleared = [];
+    this.unlocked = 1;
+    this.load();
+
+    this.btn = document.getElementById('btn-campaign');
+    this.overlay = document.getElementById('campaign');
+    this.grid = document.getElementById('camp-grid');
+    this.bar = document.getElementById('raidbar');
+    this.barTitle = document.getElementById('raid-title');
+    if (this.btn) this.btn.addEventListener('click', (e) => { e.preventDefault(); this.open(); });
+    const close = document.getElementById('camp-close');
+    if (close) close.addEventListener('click', () => this.close());
+    document.querySelectorAll('.raid-unit').forEach(b => {
+      b.addEventListener('click', (e) => { e.preventDefault(); this.pick(b.dataset.unit); });
+    });
+    const flee = document.getElementById('raid-flee');
+    if (flee) flee.addEventListener('click', () => this.end(false));
+    this.army = {};
+    this.render();
+  },
+
+  load() {
+    try {
+      const raw = localStorage.getItem(this.KEY);
+      if (raw) {
+        const d = JSON.parse(raw);
+        this.cleared = Array.isArray(d.cleared) ? d.cleared : [];
+        this.unlocked = d.unlocked || 1;
+      }
+    } catch (e) {}
+  },
+  save() {
+    try { localStorage.setItem(this.KEY, JSON.stringify({ cleared: this.cleared, unlocked: this.unlocked })); } catch (e) {}
+  },
+
+  /* ---------- تعريف القرى ---------- */
+  villageDef(i) {
+    const names = [
+      'قرية الغيلان الصغيرة', 'معسكر الأشواك', 'وادي الغبار', 'حصن الحجارة',
+      'مخبأ الدهب', 'برج الرمال', 'قلعة الفطر', 'معقل الظلام', 'عرين النار', 'قلعة الزعيم'
+    ];
+    return {
+      id: i + 1,
+      name: names[i],
+      stars: i + 1,
+      reward: 350 + i * 320,
+      army: {
+        knight: 8 + i,
+        giant: 2 + Math.floor(i / 2),
+        breaker: 1 + Math.floor(i / 3),
+        hero: 1
+      }
+    };
+  },
+
+  layout(i) {
+    const L = [];
+    const cx = 8, cy = 8;
+    L.push(['townhall', cx - 1, cy - 1]);
+    const towers = 2 + i;
+    const kinds = ['cannon', 'archer', 'wizard'];
+    for (let t = 0; t < towers; t++) {
+      const ang = (t / towers) * Math.PI * 2 + i * 0.7;
+      const rad = 4 + (t % 3);
+      const c = Math.round(cx + Math.cos(ang) * rad);
+      const r = Math.round(cy + Math.sin(ang) * rad);
+      L.push([kinds[(t + i) % 3], c, r]);
+    }
+    const wallN = 12 + i * 2;
+    const wr = 5 + (i % 3);
+    for (let k = 0; k < wallN; k++) {
+      const ang = (k / wallN) * Math.PI * 2;
+      L.push(['wall', Math.round(cx + Math.cos(ang) * wr), Math.round(cy + Math.sin(ang) * wr)]);
+    }
+    for (let m = 0; m < 2 + Math.floor(i / 2); m++) L.push(['mine', cx - 3 + m * 3, cy + 3]);
+    return L;
+  },
+
+  /* ---------- الخريطة ---------- */
+  open() {
+    if (typeof Sfx !== 'undefined') Sfx.click();
+    if (this.active) return;
+    this.render();
+    if (this.overlay) this.overlay.hidden = false;
+  },
+  close() {
+    if (this.overlay) this.overlay.hidden = true;
+  },
+
+  render() {
+    if (!this.grid) return;
+    let html = '';
+    for (let i = 0; i < 10; i++) {
+      const d = this.villageDef(i);
+      const done = this.cleared.indexOf(d.id) >= 0;
+      const locked = d.id > this.unlocked;
+      html += '<button class="camp-card' + (done ? ' done' : '') + (locked ? ' locked' : '') + '" data-v="' + i + '"' + (locked ? ' disabled' : '') + '>'
+        + '<span class="cc-num">' + d.id + '</span>'
+        + '<span class="cc-name">' + d.name + '</span>'
+        + '<span class="cc-stars">' + '★'.repeat(Math.min(5, Math.ceil(d.stars / 2))) + '</span>'
+        + '<span class="cc-reward"><i class="coin-ico"></i>' + d.reward + '</span>'
+        + '<span class="cc-state">' + (done ? 'اتدمّرت ✓' : locked ? 'مقفولة' : 'اهجم') + '</span>'
+        + '</button>';
+    }
+    this.grid.innerHTML = html;
+    this.grid.querySelectorAll('.camp-card').forEach(el => {
+      el.addEventListener('click', () => {
+        const i = parseInt(el.dataset.v, 10);
+        if (this.cleared.indexOf(i + 1) >= 0) { toast('القرية دي اتدمّرت خلاص'); return; }
+        this.close();
+        this.start(i);
+      });
+    });
+  },
+
+  /* ---------- بدء الهجوم ---------- */
+  start(i) {
+    if (this.active) return;
+    if (typeof Combat !== 'undefined' && Combat.waveActive) { toast('خلص الموجة الحالية الأول'); return; }
+    const def = this.villageDef(i);
+    const scene = this.scene;
+
+    // نحفظ القلعة بتاعت اللاعب
+    this.saved = scene.placed.map(b => ({ t: b.type, c: b.c0, r: b.r0, l: b.level }));
+    scene.placed.slice().forEach(b => Screens.removeBuilding(b));
+
+    // نبني قرية الغيلان
+    let built = 0;
+    this.layout(i).forEach(([type, c, r]) => {
+      if (c < 0 || r < 0 || c > MAP.cols - 1 || r > MAP.rows - 1) return;
+      const def2 = BUILDINGS[type];
+      let free = true;
+      for (let cc = c; cc < c + def2.cols && free; cc++) {
+        for (let rr = r; rr < r + def2.rows && free; rr++) if (scene.occupied[cc + ',' + rr]) free = false;
+      }
+      if (!free) return;
+      const rec = scene.addBuilding(type, c, r);
+      rec.owner = 'goblin';
+      rec.spr.setTint(0xa9dfa2);
+      if (rec.shadow) rec.shadow.setTint(0x88bb88);
+      built++;
+    });
+
+    this.active = true;
+    this.village = i;
+    this.army = Object.assign({}, def.army);
+    this.aiming = null;
+    Combat.raid = true;
+    Combat.wave = 0;
+
+    // كاميرا على القرية
+    const cam = scene.cameras.main;
+    const mid = tileToWorld((MAP.cols - 1) / 2, (MAP.rows - 1) / 2);
+    cam.setZoom(0.72);
+    cam.centerOn(mid.x, mid.y);
+
+    if (this.bar) this.bar.hidden = false;
+    if (this.barTitle) this.barTitle.textContent = def.name;
+    this.updateBar();
+    if (typeof Juice !== 'undefined') { Juice.banner(def.name, '#ffd9a0'); Juice.shake(180, 0.003); }
+    if (typeof Sfx !== 'undefined') Sfx.rally();
+    toast('اختار وحدة واضغط على الأرض عشان تنزّلها');
+  },
+
+  updateBar() {
+    document.querySelectorAll('.raid-unit').forEach(b => {
+      const k = b.dataset.unit;
+      const n = this.army[k] || 0;
+      const el = b.querySelector('.ru-count');
+      if (el) el.textContent = n;
+      b.classList.toggle('empty', n <= 0);
+      b.classList.toggle('aiming', this.aiming === k);
+    });
+  },
+
+  pick(unit) {
+    if (!this.active) return;
+    if (typeof Sfx !== 'undefined') Sfx.click();
+    if ((this.army[unit] || 0) <= 0) { toast('مفيش من الوحدة دي'); return; }
+    this.aiming = this.aiming === unit ? null : unit;
+    this.updateBar();
+    if (this.aiming) toast('اضغط على الأرض عشان تنزّل ' + (COMBAT.unit[unit].name || unit));
+  },
+
+  /* ضغطة على الخريطة وقت الهجوم */
+  deployAt(wx, wy) {
+    if (!this.active || !this.aiming) return false;
+    const unit = this.aiming;
+    if ((this.army[unit] || 0) <= 0) { this.aiming = null; this.updateBar(); return false; }
+    const t = worldToTile(wx, wy);
+    const spot = Nav.nearestFree(Math.round(t.c), Math.round(t.r));
+    if (!spot) { toast('مش مكان ينفع'); return true; }
+    const u = Combat.spawn(unit, spot.c, spot.r, 1, 'ally');
+    u.raid = true;
+    if (unit === 'hero' && typeof Hero !== 'undefined') {
+      Hero.unit = u;
+      u.isHero = true;
+      Hero.showHud(true);
+    }
+    this.army[unit]--;
+    if (this.army[unit] <= 0) this.aiming = null;
+    this.updateBar();
+    if (typeof Sfx !== 'undefined') Sfx.build();
+    return true;
+  },
+
+  /* ---------- متابعة الحالة ---------- */
+  tick() {
+    if (!this.active) return;
+    const goblins = this.scene.placed.filter(b => b.owner === 'goblin' && !b.dead);
+    if (!goblins.length) { this.end(true); return; }
+    const allies = Combat.units.filter(u => u.side === 'ally' && u.state !== 'die').length;
+    const left = Object.keys(this.army).reduce((n, k) => n + (this.army[k] || 0), 0);
+    if (!allies && !left) this.end(false);
+  },
+
+  end(win) {
+    if (!this.active) return;
+    const def = this.villageDef(this.village);
+    this.active = false;
+    this.aiming = null;
+    Combat.raid = false;
+    if (this.bar) this.bar.hidden = true;
+
+    // نشيل الوحدات وقرية الغيلان
+    Combat.units.slice().forEach(u => Combat.removeUnit(u));
+    this.scene.placed.slice().forEach(b => Screens.removeBuilding(b));
+
+    // نرجّع قلعة اللاعب
+    (this.saved || []).forEach(s => {
+      if (!BUILDINGS[s.t]) return;
+      const rec = this.scene.addBuilding(s.t, s.c, s.r);
+      if (s.l > 1 && typeof Screens !== 'undefined') Screens.setLevel(rec, s.l);
+    });
+    this.saved = null;
+    if (typeof Hero !== 'undefined') { Hero.unit = null; Hero.showHud(false); }
+
+    if (win) {
+      const id = def.id;
+      if (this.cleared.indexOf(id) < 0) this.cleared.push(id);
+      this.unlocked = Math.max(this.unlocked, Math.min(10, id + 1));
+      this.save();
+      Economy.add(def.reward);
+      if (typeof Sfx !== 'undefined') Sfx.victory();
+      if (typeof Juice !== 'undefined') { Juice.banner('القرية اتدمّرت!', '#ffd77a'); Juice.shake(260, 0.006); }
+      toast('كسبت ' + def.reward + ' دهب');
+    } else {
+      if (typeof Sfx !== 'undefined') Sfx.defeat();
+      if (typeof Juice !== 'undefined') Juice.banner('الهجوم فشل', '#ff9a8a');
+      toast('جيشك خلص — جرّب تاني');
+    }
+    this.render();
+    if (typeof Screens !== 'undefined') Screens.save();
   }
 };
 /* ===========================================================
@@ -5675,9 +6173,208 @@ window.addEventListener('load', () => {
   document.addEventListener('dblclick', e => e.preventDefault());
 });
 
-/* المرحلة ٥: بناء واجهة اللعبة كاملة + أنماط التعويذات */
+/* المرحلة ٦: بناء الواجهة كاملة + الأنماط */
 (function () {
-  var CSS = `/* ================= المرحلة ٥: التعويذات والبطل ================= */
+  var CSS = `:root{
+  --amber:#f5b53d;
+  --amber-deep:#c9821b;
+  --ink:#0d1b12;
+  --panel:rgba(12,26,18,.82);
+  --panel-line:rgba(245,181,61,.28);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1a12;color:#f3f7ef;
+  font-family:system-ui,-apple-system,"Segoe UI",Tahoma,"Noto Naskh Arabic",sans-serif;}
+#game{position:fixed;inset:0}
+#game canvas{display:block;touch-action:none}
+
+#hud{position:fixed;top:0;right:0;left:0;display:flex;align-items:center;justify-content:space-between;
+  padding:calc(10px + env(safe-area-inset-top)) 14px 10px;pointer-events:none;z-index:5;
+  background:linear-gradient(to bottom,rgba(6,16,10,.72),rgba(6,16,10,0));}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:20px;
+  color:#20160a;background:linear-gradient(160deg,#ffd479,#e09a26);
+  box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.65)}
+.brand-text h1{margin:0;font-size:16px;letter-spacing:.2px;font-weight:800;text-shadow:0 2px 6px rgba(0,0,0,.6)}
+.brand-text span{display:block;font-size:11px;color:#a9c3a8;margin-top:2px}
+.chip{font-size:11px;padding:6px 12px;border-radius:999px;background:var(--panel);
+  border:1px solid var(--panel-line);color:#ffd88a;backdrop-filter:blur(6px)}
+
+.hint{position:fixed;top:calc(64px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+  font-size:11.5px;color:#cfe3cb;background:rgba(8,20,13,.62);border:1px solid rgba(255,255,255,.08);
+  padding:6px 12px;border-radius:999px;z-index:5;pointer-events:none;transition:opacity .5s;white-space:nowrap}
+
+#buildbar{position:fixed;right:0;left:0;bottom:0;z-index:6;
+  padding:10px 10px calc(10px + env(safe-area-inset-bottom));
+  background:linear-gradient(to top,rgba(7,18,12,.95),rgba(7,18,12,.72) 60%,rgba(7,18,12,0));
+  display:flex;flex-direction:column;gap:8px;align-items:center}
+.bar-title{font-size:11px;color:#9fbaa0;letter-spacing:.6px}
+.cards{display:flex;gap:8px;width:100%;max-width:560px;justify-content:center}
+.card{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;
+  padding:8px 4px 7px;border-radius:14px;cursor:pointer;
+  background:linear-gradient(180deg,rgba(38,62,42,.95),rgba(22,38,27,.95));
+  border:1px solid rgba(255,255,255,.1);
+  box-shadow:0 6px 16px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.12);
+  color:#e9f2e4;transition:transform .12s,border-color .2s,box-shadow .2s;font-family:inherit}
+.card:active{transform:translateY(1px) scale(.985)}
+.card.active{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber),0 8px 22px rgba(245,181,61,.3),inset 0 1px 0 rgba(255,255,255,.2)}
+.thumb{width:46px;height:46px;display:grid;place-items:center}
+.thumb img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(0,0,0,.55))}
+.card-name{font-size:11.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.card-sub{font-size:10px;color:#9db69c}
+.cancel{align-self:center;margin-top:2px;font-family:inherit;font-size:12px;padding:7px 20px;border-radius:999px;
+  background:rgba(120,30,30,.85);border:1px solid rgba(255,120,120,.4);color:#ffdede;cursor:pointer}
+
+.toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translate(-50%,10px);
+  background:rgba(10,22,14,.94);border:1px solid var(--panel-line);color:#ffe3a8;font-size:12.5px;
+  padding:9px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:7}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+#loader{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;z-index:20;
+  background:radial-gradient(circle at 50% 40%,#1d3f27,#0a1710 70%);transition:opacity .6s;font-size:13px;color:#bcd3b8}
+#loader.hide{opacity:0;pointer-events:none}
+.spinner{width:44px;height:44px;border-radius:50%;border:3px solid rgba(245,181,61,.25);border-top-color:var(--amber);
+  animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (max-width:380px){.card-name{font-size:10.5px}.thumb{width:40px;height:40px}}
+
+/* ================= المرحلة ٢: الخزنة ولوحة المبنى ================= */
+.hud-right{display:flex;align-items:center;gap:8px}
+.chest{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;
+  background:linear-gradient(180deg,rgba(58,42,14,.95),rgba(34,24,8,.95));
+  border:1px solid rgba(245,181,61,.55);box-shadow:0 4px 14px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,220,150,.25);
+  color:#ffe6a8;font-size:13px;font-weight:800;transition:transform .18s}
+.chest.pop{transform:scale(1.12)}
+.coin-ico{width:15px;height:15px;border-radius:50%;display:inline-block;
+  background:radial-gradient(circle at 35% 30%,#fff3b8,#f5c542 45%,#b47a12);
+  box-shadow:inset 0 0 0 1.5px rgba(120,80,10,.55),0 0 6px rgba(255,200,80,.55)}
+
+#buildbar.hidden{display:none}
+
+.panel{position:fixed;right:10px;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:7;
+  max-width:520px;margin:0 auto;padding:12px 14px 14px;border-radius:18px;
+  background:linear-gradient(180deg,rgba(30,48,34,.97),rgba(16,30,20,.97));
+  border:1px solid rgba(245,181,61,.35);box-shadow:0 10px 30px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.1)}
+.p-close{position:absolute;top:8px;left:10px;width:28px;height:28px;border-radius:50%;border:1px solid rgba(255,255,255,.18);
+  background:rgba(0,0,0,.25);color:#ffd9d9;font-size:17px;line-height:1;cursor:pointer;font-family:inherit}
+.p-head{display:flex;align-items:center;gap:8px;justify-content:center}
+#p-name{font-size:15px;font-weight:800;color:#fff4d8}
+.p-badge{font-size:11px;padding:3px 9px;border-radius:999px;background:rgba(245,181,61,.18);
+  border:1px solid rgba(245,181,61,.45);color:#ffd88a}
+.p-stats{text-align:center;font-size:11.5px;color:#a9c3a8;margin-top:4px}
+.p-upgrade{margin-top:10px;width:100%;display:flex;align-items:center;justify-content:center;gap:10px;
+  padding:11px;border-radius:12px;font-family:inherit;font-size:14px;font-weight:800;cursor:pointer;
+  color:#241604;background:linear-gradient(180deg,#ffd479,#e09a26);border:none;
+  box-shadow:0 6px 16px rgba(224,154,38,.35),inset 0 1px 0 rgba(255,255,255,.6)}
+.p-upgrade:disabled{filter:grayscale(.65) brightness(.75);cursor:not-allowed;box-shadow:none}
+.p-upgrade .cost{display:flex;align-items:center;gap:5px;font-size:13px}
+.p-upgrade .cost .coin-ico{width:13px;height:13px}
+.p-progress{margin-top:8px;text-align:center;font-size:11.5px;color:#ffd88a}
+@media (max-width:420px){.chest{font-size:12px;padding:5px 10px}.chip{display:none}}
+
+
+/* ================= المرحلة ٣: القتال ================= */
+.attack{display:flex;align-items:center;gap:6px;padding:7px 13px;border-radius:999px;cursor:pointer;
+  font-family:inherit;font-size:13px;font-weight:800;color:#fff0ee;pointer-events:auto;
+  background:linear-gradient(180deg,#d8503f,#8e2318);border:1px solid rgba(255,150,130,.55);
+  box-shadow:0 4px 14px rgba(140,30,20,.45),inset 0 1px 0 rgba(255,200,190,.35);transition:transform .15s,filter .2s}
+.attack:active{transform:scale(.96)}
+.attack.busy{filter:grayscale(.5) brightness(.8);cursor:default}
+.atk-ico{font-size:14px;line-height:1}
+
+.wave{position:fixed;top:calc(64px + env(safe-area-inset-top));right:14px;z-index:6;
+  display:flex;flex-direction:column;align-items:flex-end;gap:2px;
+  padding:8px 14px;border-radius:14px;pointer-events:none;
+  background:linear-gradient(180deg,rgba(70,20,16,.94),rgba(36,12,10,.94));
+  border:1px solid rgba(255,140,110,.45);box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.wave .w-title{font-size:12.5px;font-weight:800;color:#ffd9c8}
+.wave .w-sub{font-size:11px;color:#ffb59f}
+.wave.cleared{background:linear-gradient(180deg,rgba(18,52,26,.94),rgba(10,28,16,.94));
+  border-color:rgba(140,240,150,.45)}
+.wave.cleared .w-title{color:#c8ffcf}
+.wave.cleared .w-sub{color:#9fe3a8}
+
+.cards{overflow-x:auto;scrollbar-width:none;justify-content:center;max-width:660px}
+.cards::-webkit-scrollbar{display:none}
+.card{flex:1 1 0;min-width:64px;max-width:96px}
+@media (max-width:560px){.cards{justify-content:flex-start}.card{flex:0 0 auto;width:70px}
+  .attack{padding:6px 10px;font-size:12px}.wave{padding:6px 10px}}
+[hidden]{display:none!important}
+
+/* ================= الوضع بالعرض ================= */
+#rotate{display:none;position:fixed;inset:0;z-index:30;background:radial-gradient(circle at 50% 40%,#1d3f27,#08150e 72%);
+  color:#e9f2e4;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px}
+#rotate .rot-ico{font-size:52px;animation:tilt 2.4s ease-in-out infinite}
+#rotate p{margin:0;font-size:14px;color:#cfe3cb}
+#rotate button{font-family:inherit;font-size:14px;font-weight:800;padding:11px 26px;border-radius:999px;border:none;cursor:pointer;
+  color:#241604;background:linear-gradient(180deg,#ffd479,#e09a26);box-shadow:0 8px 20px rgba(224,154,38,.35)}
+@keyframes tilt{0%,45%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait) and (max-width:900px){#rotate{display:flex}}
+
+
+/* ================= المرحلة ٤: القائمة والملخص ================= */
+.menu{position:fixed;inset:0;z-index:40;display:grid;place-items:center;overflow:hidden;
+  background:radial-gradient(circle at 50% 22%,rgba(32,74,44,.82) 0%,rgba(10,26,17,.93) 52%,rgba(4,10,7,.97) 100%);
+  backdrop-filter:blur(5px) saturate(1.15)}
+.menu-bg{position:absolute;inset:-20%;opacity:.5;
+  background:
+    repeating-linear-gradient(45deg,rgba(255,220,140,.045) 0 2px,transparent 2px 26px),
+    repeating-linear-gradient(-45deg,rgba(120,220,150,.05) 0 2px,transparent 2px 26px);
+  animation:drift 26s linear infinite}
+@keyframes drift{from{transform:translate3d(0,0,0)}to{transform:translate3d(-120px,-120px,0)}}
+.menu-inner{position:relative;text-align:center;padding:30px 24px 24px;max-width:430px;width:100%;
+  border-radius:26px;background:linear-gradient(180deg,rgba(18,38,26,.72),rgba(8,20,13,.78));
+  border:1px solid rgba(245,181,61,.22);box-shadow:0 24px 70px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.07)}
+.menu-crest{width:78px;height:78px;margin:0 auto 14px;border-radius:22px;display:grid;place-items:center;
+  font-size:40px;font-weight:900;color:#231604;
+  background:linear-gradient(160deg,#ffe6a0,#e09a26 70%,#a86a10);
+  box-shadow:0 14px 34px rgba(0,0,0,.55),inset 0 2px 0 rgba(255,255,255,.7),0 0 0 4px rgba(255,214,120,.14);
+  animation:crest 3.4s ease-in-out infinite}
+@keyframes crest{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-6px) rotate(2deg)}}
+.menu-title{margin:0;font-size:46px;font-weight:900;letter-spacing:.5px;
+  background:linear-gradient(180deg,#fff6d8,#f3c14a 60%,#c98b1e);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 4px 12px rgba(0,0,0,.6))}
+.menu-sub{margin:10px 0 24px;font-size:12.5px;color:#a9c3a8;letter-spacing:.3px}
+.menu-buttons{display:flex;flex-direction:column;gap:10px;align-items:stretch}
+.menu-btn{font-family:inherit;cursor:pointer;border:none;border-radius:14px;padding:14px 18px;
+  font-size:16px;font-weight:800;display:flex;flex-direction:column;align-items:center;gap:2px;
+  transition:transform .12s,filter .2s}
+.menu-btn:active{transform:scale(.97)}
+.menu-btn.primary{color:#241604;background:linear-gradient(180deg,#ffd479,#e09a26);
+  box-shadow:0 10px 26px rgba(224,154,38,.38),inset 0 1px 0 rgba(255,255,255,.65)}
+.menu-btn.ghost{color:#ffe6b0;background:rgba(24,44,30,.85);border:1px solid rgba(245,181,61,.4);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.menu-btn.ghost small{font-size:11px;font-weight:600;color:#9fba9f}
+.menu-foot{display:flex;justify-content:space-between;margin-top:22px;font-size:10.5px;color:#7f9a80}
+.sound{position:absolute;top:16px;left:16px;width:42px;height:42px;border-radius:50%;cursor:pointer;
+  font-size:18px;background:rgba(20,40,26,.9);border:1px solid rgba(245,181,61,.35);color:#ffe6b0}
+.sound.off{opacity:.55}
+
+.summary{position:fixed;inset:0;z-index:42;display:grid;place-items:center;padding:18px;
+  background:rgba(4,10,7,.72);backdrop-filter:blur(5px);animation:fadeIn .25s ease}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.sum-card{width:100%;max-width:360px;padding:22px 20px 18px;border-radius:22px;text-align:center;
+  background:linear-gradient(180deg,rgba(32,52,36,.98),rgba(12,24,16,.98));
+  border:1px solid rgba(245,181,61,.35);box-shadow:0 22px 60px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.1);
+  animation:pop .32s cubic-bezier(.2,1.4,.4,1)}
+@keyframes pop{from{transform:scale(.86);opacity:0}to{transform:scale(1);opacity:1}}
+.sum-title{font-size:30px;font-weight:900;color:#ffe9b0;text-shadow:0 3px 14px rgba(0,0,0,.6)}
+.summary.win .sum-title{color:#b6ffc4}
+.summary.lose .sum-title{color:#ff9d8a}
+.sum-sub{font-size:12px;color:#a9c3a8;margin-top:4px}
+.sum-stars{margin:14px 0 6px;display:flex;justify-content:center;gap:10px}
+.sum-stars .star{font-size:38px;color:#2c3b2f;text-shadow:0 2px 8px rgba(0,0,0,.5)}
+.sum-stars .star.on{color:#ffd257;animation:starIn .5s cubic-bezier(.2,1.6,.4,1) both;
+  filter:drop-shadow(0 0 12px rgba(255,200,70,.65))}
+@keyframes starIn{from{transform:scale(0) rotate(-45deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}
+.sum-rows{margin:12px 0 16px;display:flex;flex-direction:column;gap:7px}
+.sum-row{display:flex;justify-content:space-between;font-size:12.5px;color:#cfe3cb;
+  padding:7px 12px;border-radius:10px;background:rgba(255,255,255,.04)}
+.sum-row b{color:#ffe6a8}
+.summary.lose .sum-row b{color:#ffb8a8}
+
+/* ================= المرحلة ٥: التعويذات والبطل ================= */
 #spellbar{position:fixed;left:12px;bottom:calc(118px + env(safe-area-inset-bottom));z-index:6;
   display:flex;flex-direction:column;align-items:center;gap:7px}
 .spell-title{font-size:10px;color:#9fbaa0;letter-spacing:.5px}
@@ -5732,11 +6429,67 @@ window.addEventListener('load', () => {
 .hero-ability .ha-ico svg{width:15px;height:15px;display:block}
 .hero-bar{direction:ltr}
 .hero-name #hero-hp-text{direction:ltr;unicode-bidi:isolate}
+
+/* ================= المرحلة ٦: الحملة والتحدي ================= */
+.hud-mid{display:flex;gap:8px;pointer-events:auto}
+.hud-btn{font-family:inherit;font-size:11.5px;font-weight:700;padding:7px 12px;border-radius:999px;cursor:pointer;
+  color:#ffe6a8;background:linear-gradient(180deg,rgba(58,42,14,.95),rgba(30,22,8,.95));
+  border:1px solid rgba(245,181,61,.5);box-shadow:0 4px 12px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,220,150,.2)}
+.hud-btn.on{color:#20160a;background:linear-gradient(180deg,#ffd479,#e09a26);border-color:#ffe9b0}
+.survival-hud{position:fixed;top:calc(96px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+  z-index:6;display:flex;gap:8px;align-items:center;padding:6px 14px;border-radius:999px;
+  background:rgba(10,22,14,.86);border:1px solid rgba(245,181,61,.4);color:#ffe3a8;font-size:12px;font-weight:700}
+.survival-hud[hidden]{display:none}
+.sv-dot{opacity:.5}
+
+.campaign{position:fixed;inset:0;z-index:12;display:flex;flex-direction:column;gap:10px;
+  padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+  background:radial-gradient(circle at 50% 20%,#1d3f27,#08150d 75%);overflow:auto}
+.campaign[hidden]{display:none}
+.camp-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.camp-head h2{margin:0;font-size:19px;color:#ffe9b0}
+.camp-close{width:34px;height:34px;border-radius:12px;font-size:20px;line-height:1;cursor:pointer;
+  color:#ffdede;background:rgba(120,30,30,.7);border:1px solid rgba(255,120,120,.4);font-family:inherit}
+.camp-sub{margin:0;font-size:12px;color:#a9c3a8}
+.camp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;max-width:820px;margin:0 auto;width:100%}
+.camp-card{position:relative;display:flex;flex-direction:column;gap:4px;align-items:center;padding:14px 10px 12px;
+  border-radius:16px;cursor:pointer;font-family:inherit;color:#eef7ea;
+  background:linear-gradient(180deg,rgba(38,62,42,.96),rgba(18,32,22,.97));
+  border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 20px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.1)}
+.camp-card.done{border-color:rgba(122,240,143,.55);background:linear-gradient(180deg,rgba(26,58,34,.96),rgba(14,32,20,.97))}
+.camp-card.locked{opacity:.45;cursor:not-allowed}
+.cc-num{position:absolute;top:8px;right:10px;font-size:11px;color:#9db69c}
+.cc-name{font-size:13px;font-weight:800;text-align:center}
+.cc-stars{color:#ffd77a;font-size:12px;letter-spacing:2px}
+.cc-reward{display:flex;align-items:center;gap:5px;font-size:12px;color:#ffe3a8;font-weight:700}
+.cc-state{font-size:11px;color:#9db69c}
+
+.raidbar{position:fixed;left:0;right:0;bottom:0;z-index:8;display:flex;flex-direction:column;gap:8px;align-items:center;
+  padding:10px 10px calc(10px + env(safe-area-inset-bottom));
+  background:linear-gradient(to top,rgba(7,18,12,.96),rgba(7,18,12,.7) 65%,rgba(7,18,12,0))}
+.raidbar[hidden]{display:none}
+.raid-head{display:flex;align-items:center;gap:12px;font-size:12px;color:#ffd88a;font-weight:700}
+.raid-flee{font-family:inherit;font-size:11px;padding:5px 14px;border-radius:999px;cursor:pointer;
+  color:#ffdede;background:rgba(120,30,30,.85);border:1px solid rgba(255,120,120,.4)}
+.raid-units{display:flex;gap:8px;width:100%;max-width:520px;justify-content:center}
+.raid-unit{position:relative;flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 6px;
+  border-radius:14px;cursor:pointer;font-family:inherit;color:#eef7ea;
+  background:linear-gradient(180deg,rgba(38,62,42,.95),rgba(20,36,26,.96));border:1px solid rgba(255,255,255,.12)}
+.raid-unit.aiming{border-color:var(--amber);box-shadow:0 0 0 2px rgba(245,181,61,.45)}
+.raid-unit.empty{opacity:.45}
+.ru-name{font-size:11.5px;font-weight:700}
+.ru-count{font-size:12px;font-weight:800;color:#ffd77a}
+.sv-board{width:100%;max-width:320px;margin:6px auto 0;padding:8px 10px;border-radius:12px;
+  background:rgba(8,20,13,.6);border:1px solid rgba(255,255,255,.08)}
+.sv-title{font-size:10.5px;color:#9fbaa0;margin-bottom:4px}
+.sv-list{display:flex;flex-direction:column;gap:2px}
+.sv-row{display:flex;gap:8px;align-items:center;font-size:11.5px;color:#cfe3cb}
+.sv-row b{color:#ffd77a}
 `;
-  var HUD = "\n  <div id=\"game\"></div>\n\n  <header id=\"hud\">\n    <div class=\"brand\">\n      <div class=\"logo\">A</div>\n      <div class=\"brand-text\">\n        <h1>\u0628\u0627\u0633\u062a\u064a\u0648\u0646</h1>\n        <span>\u0627\u0644\u0645\u0631\u062d\u0644\u0629 \u0665 \u00b7 \u0627\u0644\u0635\u0648\u062a \u0648\u0627\u0644\u062d\u0641\u0638</span>\n      </div>\n    </div>\n    <div class=\"hud-right\">\n      <button id=\"attack\" class=\"attack\"><span class=\"atk-ico\">\u2694</span><span>\u0647\u062c\u0648\u0645</span></button>\n      <div class=\"chest\" id=\"chest\"><span class=\"coin-ico\"></span><span id=\"coin-count\">0</span></div>\n      <div class=\"chip\" id=\"chip-mode\">\u0627\u0633\u062a\u0643\u0634\u0627\u0641</div>\n    </div>\n  </header>\n\n  <div id=\"hint\" class=\"hint\">\u0627\u0633\u062d\u0628 \u0628\u0625\u0635\u0628\u0639\u0643 \u0644\u062a\u062d\u0631\u064a\u0643 \u0627\u0644\u0643\u0627\u0645\u064a\u0631\u0627 \u00b7 \u0642\u0631\u0651\u0628 \u0628\u0625\u0635\u0628\u0639\u064a\u0646 \u0623\u0648 \u0628\u0639\u062c\u0644\u0629 \u0627\u0644\u0645\u0627\u0648\u0633</div>\n\n  <nav id=\"buildbar\">\n    <div class=\"bar-title\">\u0627\u0628\u0646\u0650 \u0642\u0627\u0639\u062f\u062a\u0643</div>\n    <div class=\"cards\" id=\"cards\">\n      <button class=\"card\" data-type=\"townhall\">\n        <span class=\"thumb\" data-icon=\"townhall\"></span>\n        <span class=\"card-name\">\u0627\u0644\u0628\u064a\u062a \u0627\u0644\u0631\u0626\u064a\u0633\u064a</span>\n        <span class=\"card-sub\">\u0663\u00d7\u0663</span>\n      </button>\n      <button class=\"card\" data-type=\"mine\">\n        <span class=\"thumb\" data-icon=\"mine\"></span>\n        <span class=\"card-name\">\u0645\u0646\u062c\u0645 \u0627\u0644\u0630\u0647\u0628</span>\n        <span class=\"card-sub\">\u0662\u00d7\u0662</span>\n      </button>\n      <button class=\"card\" data-type=\"wall\">\n        <span class=\"thumb\" data-icon=\"wall\"></span>\n        <span class=\"card-name\">\u0633\u0648\u0631 \u062d\u062c\u0631\u064a</span>\n        <span class=\"card-sub\">\u0661\u00d7\u0661</span>\n      </button>\n      <button class=\"card\" data-type=\"cannon\">\n        <span class=\"thumb\" data-icon=\"cannon\"></span>\n        <span class=\"card-name\">\u0627\u0644\u0645\u062f\u0641\u0639 \u0627\u0644\u062b\u0642\u064a\u0644</span>\n        <span class=\"card-sub\">\u0662\u00d7\u0662</span>\n      </button>\n      <button class=\"card\" data-type=\"archer\">\n        <span class=\"thumb\" data-icon=\"archer\"></span>\n        <span class=\"card-name\">\u0628\u0631\u062c \u0627\u0644\u0631\u0645\u0627\u0629</span>\n        <span class=\"card-sub\">\u0662\u00d7\u0662</span>\n      </button>\n      <button class=\"card\" data-type=\"wizard\">\n        <span class=\"thumb\" data-icon=\"wizard\"></span>\n        <span class=\"card-name\">\u0628\u0631\u062c \u0627\u0644\u0633\u0627\u062d\u0631</span>\n        <span class=\"card-sub\">\u0662\u00d7\u0662</span>\n      </button>\n    </div>\n    <button id=\"cancel\" class=\"cancel\" hidden>\u0625\u0644\u063a\u0627\u0621</button>\n  </nav>\n\n  <section id=\"panel\" class=\"panel\" hidden>\n    <button id=\"p-close\" class=\"p-close\" aria-label=\"\u0625\u063a\u0644\u0627\u0642\">\u00d7</button>\n    <div class=\"p-head\">\n      <span id=\"p-name\">\u0645\u0628\u0646\u0649</span>\n      <span id=\"p-level\" class=\"p-badge\">\u0645\u0633\u062a\u0648\u0649 \u0661</span>\n    </div>\n    <div class=\"p-stats\"><span id=\"p-power\">\u0627\u0644\u0642\u0648\u0629 \u0660</span></div>\n    <button id=\"p-upgrade\" class=\"p-upgrade\">\n      <span>\u062a\u0631\u0642\u064a\u0629</span>\n      <span class=\"cost\"><i class=\"coin-ico\"></i><span id=\"p-cost\">0</span></span>\n    </button>\n    <div id=\"p-progress\" class=\"p-progress\" hidden>\u062c\u0627\u0631\u064a \u0627\u0644\u062a\u0631\u0642\u064a\u0629\u2026</div>\n  </section>\n\n  <div id=\"wave\" class=\"wave\" hidden>\n    <span class=\"w-title\" id=\"wave-title\">\u0627\u0644\u0645\u0648\u062c\u0629 \u0661</span>\n    <span class=\"w-sub\" id=\"wave-sub\">\u0660 \u0623\u0639\u062f\u0627\u0621</span>\n  </div>\n\n  <div id=\"toast\" class=\"toast\"></div>\n  <div id=\"menu\" class=\"menu\">\n    <div class=\"menu-bg\"></div>\n    <button id=\"btn-sound\" class=\"sound\" aria-label=\"\u0627\u0644\u0635\u0648\u062a\">\ud83d\udd0a</button>\n    <div class=\"menu-inner\">\n      <div class=\"menu-crest\">B</div>\n      <h1 class=\"menu-title\">\u0628\u0627\u0633\u062a\u064a\u0648\u0646</h1>\n      <p class=\"menu-sub\">BASTION \u00b7 \u0627\u0628\u0646\u0650 \u0642\u0644\u0639\u062a\u0643 \u0648\u0627\u0635\u062f\u0651 \u0627\u0644\u0645\u0648\u062c\u0627\u062a</p>\n      <div class=\"menu-buttons\">\n        <button id=\"btn-start\" class=\"menu-btn primary\">\u0627\u0628\u062f\u0623 \u0627\u0644\u0644\u0639\u0628</button>\n        <button id=\"btn-continue\" class=\"menu-btn ghost\" hidden>\n          <span>\u0627\u0633\u062a\u0643\u0645\u0627\u0644 \u0627\u0644\u0642\u0644\u0639\u0629</span>\n          <small id=\"continue-sub\">\u0660 \u0645\u0628\u0646\u0649</small>\n        </button>\n      </div>\n      <div class=\"menu-foot\"><span id=\"menu-best\">\u0642\u0644\u0639\u0629 \u062c\u062f\u064a\u062f\u0629</span><span>\u0627\u0644\u0645\u0631\u062d\u0644\u0629 \u0665 \u00b7 \u0627\u0644\u0635\u0648\u062a \u0648\u0627\u0644\u062d\u0641\u0638</span></div>\n    </div>\n  </div>\n\n  <section id=\"summary\" class=\"summary\" hidden>\n    <div class=\"sum-card\">\n      <div class=\"sum-title\" id=\"sum-title\">\u0627\u0646\u062a\u0635\u0627\u0631!</div>\n      <div class=\"sum-sub\" id=\"sum-sub\">\u0635\u062f\u0651\u064a\u062a \u0627\u0644\u0645\u0648\u062c\u0629</div>\n      <div class=\"sum-stars\" id=\"sum-stars\"></div>\n      <div class=\"sum-rows\">\n        <div class=\"sum-row\"><span>\u0623\u0639\u062f\u0627\u0621 \u0627\u062a\u0642\u062a\u0644\u0648\u0627</span><b id=\"sum-kills\">0</b></div>\n        <div class=\"sum-row\"><span>\u0645\u0628\u0627\u0646\u064a \u0627\u062a\u0647\u062f\u062a</span><b id=\"sum-lost\">0</b></div>\n        <div class=\"sum-row\"><span>\u0645\u0648\u0627\u0631\u062f \u0645\u0646\u0647\u0648\u0628\u0629</span><b id=\"sum-loot\">0</b></div>\n        <div class=\"sum-row\"><span>\u0627\u0644\u0645\u0648\u062c\u0629</span><b id=\"sum-wave\">1</b></div>\n      </div>\n      <button id=\"sum-btn\" class=\"menu-btn primary\">\u062a\u0645\u0627\u0645</button>\n    </div>\n  </section>\n\n  <div id=\"rotate\">\n    <div class=\"rot-ico\">\ud83d\udcf1</div>\n    <p>\u0644\u0641\u0651 \u0627\u0644\u0645\u0648\u0628\u0627\u064a\u0644 \u0628\u0627\u0644\u0639\u0631\u0636 \u0639\u0634\u0627\u0646 \u062a\u0644\u0639\u0628 \u0635\u062d</p>\n    <button id=\"rotate-go\">\u0634\u063a\u0651\u0644 \u0628\u0627\u0644\u0639\u0631\u0636</button>\n  </div>\n\n  <div id=\"loader\"><div class=\"spinner\"></div><p>\u0628\u0646\u062c\u0647\u0651\u0632 \u0627\u0644\u0623\u0631\u0636\u2026</p></div>\n\n  <div id=\"hero-hud\" hidden>\n    <div class=\"hero-face\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 8l4.2 3.2L12 5l4.8 6.2L21 8l-2 11H5L3 8z\" fill=\"#ffd77a\"/></svg></div>\n    <div class=\"hero-main\">\n      <div class=\"hero-name\"><span>\u0627\u0644\u0645\u0644\u0643 \u0627\u0644\u0628\u0631\u0628\u0631\u064a</span><span id=\"hero-hp-text\" dir=\"ltr\">1700 / 1700</span></div>\n      <div class=\"hero-bar\"><div id=\"hero-hp-fill\" class=\"hero-fill\"></div></div>\n    </div>\n    <button id=\"hero-ability\" class=\"hero-ability\"><span class=\"ha-ico\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 2l2.3 6.4 6.7.5-5.1 4.3 1.6 6.6L12 16.3 6.5 19.8 8.1 13.2 3 8.9l6.7-.5z\" fill=\"#20160a\"/></svg></span><span id=\"hero-ability-cd\">\u0635\u0631\u062e\u0629</span></button>\n  </div>\n\n  <nav id=\"spellbar\">\n    <div class=\"spell-title\">\u062a\u0639\u0648\u064a\u0630\u0627\u062a</div>\n    <button class=\"spell\" data-spell=\"lightning\">\n      <span class=\"sp-ico sp-lightning\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M13.5 2 4 14h5.5L8.5 22 20 9.5h-6L15 2z\" fill=\"#bfe4ff\" stroke=\"#5aa9ff\" stroke-width=\"0.8\"/></svg></span>\n      <span class=\"sp-name\">\u0635\u0627\u0639\u0642\u0629</span><span class=\"sp-cd\"></span>\n    </button>\n    <button class=\"spell\" data-spell=\"heal\">\n      <span class=\"sp-ico\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z\" fill=\"#9dfd9d\" stroke=\"#2fa94a\" stroke-width=\"0.8\"/></svg></span>\n      <span class=\"sp-name\">\u0634\u0641\u0627\u0621</span><span class=\"sp-cd\"></span>\n    </button>\n    <button class=\"spell\" data-spell=\"rage\">\n      <span class=\"sp-ico\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 2c3.4 4.2 6.5 6.6 6.5 10.4A6.5 6.5 0 0 1 12 19a6.5 6.5 0 0 1-6.5-6.6c0-2 .9-3.6 2.2-5.1.5 1.5 1.4 2.2 2.3 2.2.7-2.3.4-4.9 2-7.5z\" fill=\"#d8b6ff\" stroke=\"#8b5cf6\" stroke-width=\"0.8\"/></svg></span>\n      <span class=\"sp-name\">\u063a\u0636\u0628</span><span class=\"sp-cd\"></span>\n    </button>\n  </nav>";
-  if (!document.getElementById('p5-style')) {
+  var HUD = "\n  <div id=\"game\"></div>\n\n  <header id=\"hud\">\n    <div class=\"brand\">\n      <div class=\"logo\">A</div>\n      <div class=\"brand-text\">\n        <h1>\u0628\u0627\u0633\u062a\u064a\u0648\u0646</h1>\n        <span>\u0627\u0644\u0645\u0631\u062d\u0644\u0629 \u0665 \u00b7 \u0627\u0644\u0633\u062d\u0631 \u0648\u0627\u0644\u0623\u0628\u0637\u0627\u0644</span>\n      </div>\n    </div>\n    <div class=\"hud-mid\">\n      <button id=\"btn-campaign\" class=\"hud-btn\">\u062e\u0631\u064a\u0637\u0629 \u0627\u0644\u062d\u0645\u0644\u0629</button>\n      <button id=\"btn-survival\" class=\"hud-btn\">\u0648\u0636\u0639 \u0627\u0644\u062a\u062d\u062f\u064a</button>\n    </div>\n    <div class=\"hud-right\">\n      <button id=\"attack\" class=\"attack\"><span class=\"atk-ico\">\u2694</span><span>\u0647\u062c\u0648\u0645</span></button>\n      <div class=\"chest\" id=\"chest\"><span class=\"coin-ico\"></span><span id=\"coin-count\">0</span></div>\n      <div class=\"chip\" id=\"chip-mode\">\u0627\u0633\u062a\u0643\u0634\u0627\u0641</div>\n    </div>\n  </header>\n\n  <div id=\"survival-hud\" class=\"survival-hud\" hidden>\n    <span id=\"sv-wave\">\u0627\u0644\u0645\u0648\u062c\u0629 0</span>\n    <span class=\"sv-dot\">\u00b7</span>\n    <span id=\"sv-best\">\u0623\u0641\u0636\u0644 \u0645\u0648\u062c\u0629: 0</span>\n  </div>\n\n  <section id=\"campaign\" class=\"campaign\" hidden>\n    <div class=\"camp-head\">\n      <h2>\u062e\u0631\u064a\u0637\u0629 \u0627\u0644\u062d\u0645\u0644\u0629</h2>\n      <button id=\"camp-close\" class=\"camp-close\" aria-label=\"\u0625\u063a\u0644\u0627\u0642\">\u00d7</button>\n    </div>\n    <p class=\"camp-sub\">\u0661\u0660 \u0642\u0631\u0649 \u063a\u064a\u0644\u0627\u0646 \u2014 \u0643\u0644 \u0642\u0631\u064a\u0629 \u062a\u0635\u0645\u064a\u0645 \u062f\u0641\u0627\u0639\u064a \u0623\u0635\u0639\u0628 \u0648\u062c\u0627\u064a\u0632\u0629 \u0623\u0643\u0628\u0631</p>\n    <div id=\"camp-grid\" class=\"camp-grid\"></div>\n  </section>\n\n  <nav id=\"raidbar\" class=\"raidbar\" hidden>\n    <div class=\"raid-head\">\n      <span id=\"raid-title\">\u0642\u0631\u064a\u0629 \u0627\u0644\u063a\u064a\u0644\u0627\u0646</span>\n      <button id=\"raid-flee\" class=\"raid-flee\">\u0627\u0646\u0633\u062d\u0627\u0628</button>\n    </div>\n    <div class=\"raid-units\">\n      <button class=\"raid-unit\" data-unit=\"knight\"><span class=\"ru-name\">\u0641\u0627\u0631\u0633</span><span class=\"ru-count\">0</span></button>\n      <button class=\"raid-unit\" data-unit=\"giant\"><span class=\"ru-name\">\u0639\u0645\u0644\u0627\u0642</span><span class=\"ru-count\">0</span></button>\n      <button class=\"raid-unit\" data-unit=\"breaker\"><span class=\"ru-name\">\u0645\u0641\u062c\u0651\u0631</span><span class=\"ru-count\">0</span></button>\n      <button class=\"raid-unit\" data-unit=\"hero\"><span class=\"ru-name\">\u0627\u0644\u0628\u0637\u0644</span><span class=\"ru-count\">0</span></button>\n    </div>\n  </nav>\n\n  <div id=\"hint\" class=\"hint\">\u0627\u0633\u062d\u0628 \u0628\u0625\u0635\u0628\u0639\u0643 \u0644\u062a\u062d\u0631\u064a\u0643 \u0627\u0644\u0643\u0627\u0645\u064a\u0631\u0627 \u00b7 \u0642\u0631\u0651\u0628 \u0628\u0625\u0635\u0628\u0639\u064a\u0646 \u0623\u0648 \u0628\u0639\u062c\u0644\u0629 \u0627\u0644\u0645\u0627\u0648\u0633</div>\n\n  <div id=\"hero-hud\" hidden>\n    <div class=\"hero-face\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 8l4.2 3.2L12 5l4.8 6.2L21 8l-2 11H5L3 8z\" fill=\"#ffd77a\"/></svg></div>\n    <div class=\"hero-main\">\n      <div class=\"hero-name\"><span>\u0627\u0644\u0645\u0644\u0643 \u0627\u0644\u0628\u0631\u0628\u0631\u064a</span><span id=\"hero-hp-text\" dir=\"ltr\">1700 / 1700</span></div>\n      <div class=\"hero-bar\"><div id=\"hero-hp-fill\" class=\"hero-fill\"></div></div>\n    </div>\n    <button id=\"hero-ability\" class=\"hero-ability\"><span class=\"ha-ico\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 2l2.3 6.4 6.7.5-5.1 4.3 1.6 6.6L12 16.3 6.5 19.8 8.1 13.2 3 8.9l6.7-.5z\" fill=\"#20160a\"/></svg></span><span id=\"hero-ability-cd\">\u0635\u0631\u062e\u0629</span></button>\n  </div>\n\n  <nav id=\"spellbar\">\n    <div class=\"spell-title\">\u062a\u0639\u0648\u064a\u0630\u0627\u062a</div>\n    <button class=\"spell\" data-spell=\"lightning\">\n      <span class=\"sp-ico sp-lightning\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M13.5 2 4 14h5.5L8.5 22 20 9.5h-6L15 2z\" fill=\"#bfe4ff\" stroke=\"#5aa9ff\" stroke-width=\"0.8\"/></svg></span>\n      <span class=\"sp-name\">\u0635\u0627\u0639\u0642\u0629</span><span class=\"sp-cd\"></span>\n    </button>\n    <button class=\"spell\" data-spell=\"heal\">\n      <span class=\"sp-ico\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z\" fill=\"#9dfd9d\" stroke=\"#2fa94a\" stroke-width=\"0.8\"/></svg></span>\n      <span class=\"sp-name\">\u0634\u0641\u0627\u0621</span><span class=\"sp-cd\"></span>\n    </button>\n    <button class=\"spell\" data-spell=\"rage\">\n      <span class=\"sp-ico\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 2c3.4 4.2 6.5 6.6 6.5 10.4A6.5 6.5 0 0 1 12 19a6.5 6.5 0 0 1-6.5-6.6c0-2 .9-3.6 2.2-5.1.5 1.5 1.4 2.2 2.3 2.2.7-2.3.4-4.9 2-7.5z\" fill=\"#d8b6ff\" stroke=\"#8b5cf6\" stroke-width=\"0.8\"/></svg></span>\n      <span class=\"sp-name\">\u063a\u0636\u0628</span><span class=\"sp-cd\"></span>\n    </button>\n  </nav>\n\n  <nav id=\"buildbar\">\n    <div class=\"bar-title\">\u0627\u0628\u0646\u0650 \u0642\u0627\u0639\u062f\u062a\u0643</div>\n    <div class=\"cards\" id=\"cards\">\n      <button class=\"card\" data-type=\"townhall\">\n        <span class=\"thumb\" data-icon=\"townhall\"></span>\n        <span class=\"card-name\">\u0627\u0644\u0628\u064a\u062a \u0627\u0644\u0631\u0626\u064a\u0633\u064a</span>\n        <span class=\"card-sub\">\u0663\u00d7\u0663</span>\n      </button>\n      <button class=\"card\" data-type=\"mine\">\n        <span class=\"thumb\" data-icon=\"mine\"></span>\n        <span class=\"card-name\">\u0645\u0646\u062c\u0645 \u0627\u0644\u0630\u0647\u0628</span>\n        <span class=\"card-sub\">\u0662\u00d7\u0662</span>\n      </button>\n      <button class=\"card\" data-type=\"wall\">\n        <span class=\"thumb\" data-icon=\"wall\"></span>\n        <span class=\"card-name\">\u0633\u0648\u0631 \u062d\u062c\u0631\u064a</span>\n        <span class=\"card-sub\">\u0661\u00d7\u0661</span>\n      </button>\n      <button class=\"card\" data-type=\"cannon\">\n        <span class=\"thumb\" data-icon=\"cannon\"></span>\n        <span class=\"card-name\">\u0627\u0644\u0645\u062f\u0641\u0639 \u0627\u0644\u062b\u0642\u064a\u0644</span>\n        <span class=\"card-sub\">\u0662\u00d7\u0662</span>\n      </button>\n      <button class=\"card\" data-type=\"archer\">\n        <span class=\"thumb\" data-icon=\"archer\"></span>\n        <span class=\"card-name\">\u0628\u0631\u062c \u0627\u0644\u0631\u0645\u0627\u0629</span>\n        <span class=\"card-sub\">\u0662\u00d7\u0662</span>\n      </button>\n      <button class=\"card\" data-type=\"wizard\">\n        <span class=\"thumb\" data-icon=\"wizard\"></span>\n        <span class=\"card-name\">\u0628\u0631\u062c \u0627\u0644\u0633\u0627\u062d\u0631</span>\n        <span class=\"card-sub\">\u0662\u00d7\u0662</span>\n      </button>\n    </div>\n    <button id=\"cancel\" class=\"cancel\" hidden>\u0625\u0644\u063a\u0627\u0621</button>\n  </nav>\n\n  <section id=\"panel\" class=\"panel\" hidden>\n    <button id=\"p-close\" class=\"p-close\" aria-label=\"\u0625\u063a\u0644\u0627\u0642\">\u00d7</button>\n    <div class=\"p-head\">\n      <span id=\"p-name\">\u0645\u0628\u0646\u0649</span>\n      <span id=\"p-level\" class=\"p-badge\">\u0645\u0633\u062a\u0648\u0649 \u0661</span>\n    </div>\n    <div class=\"p-stats\"><span id=\"p-power\">\u0627\u0644\u0642\u0648\u0629 \u0660</span></div>\n    <button id=\"p-upgrade\" class=\"p-upgrade\">\n      <span>\u062a\u0631\u0642\u064a\u0629</span>\n      <span class=\"cost\"><i class=\"coin-ico\"></i><span id=\"p-cost\">0</span></span>\n    </button>\n    <div id=\"p-progress\" class=\"p-progress\" hidden>\u062c\u0627\u0631\u064a \u0627\u0644\u062a\u0631\u0642\u064a\u0629\u2026</div>\n  </section>\n\n  <div id=\"wave\" class=\"wave\" hidden>\n    <span class=\"w-title\" id=\"wave-title\">\u0627\u0644\u0645\u0648\u062c\u0629 \u0661</span>\n    <span class=\"w-sub\" id=\"wave-sub\">\u0660 \u0623\u0639\u062f\u0627\u0621</span>\n  </div>\n\n  <div id=\"toast\" class=\"toast\"></div>\n  <div id=\"menu\" class=\"menu\">\n    <div class=\"menu-bg\"></div>\n    <button id=\"btn-sound\" class=\"sound\" aria-label=\"\u0627\u0644\u0635\u0648\u062a\">\ud83d\udd0a</button>\n    <div class=\"menu-inner\">\n      <div class=\"menu-crest\">B</div>\n      <h1 class=\"menu-title\">\u0628\u0627\u0633\u062a\u064a\u0648\u0646</h1>\n      <p class=\"menu-sub\">BASTION \u00b7 \u0627\u0628\u0646\u0650 \u0642\u0644\u0639\u062a\u0643 \u0648\u0627\u0635\u062f\u0651 \u0627\u0644\u0645\u0648\u062c\u0627\u062a</p>\n      <div class=\"menu-buttons\">\n        <button id=\"btn-start\" class=\"menu-btn primary\">\u0627\u0628\u062f\u0623 \u0627\u0644\u0644\u0639\u0628</button>\n        <button id=\"btn-continue\" class=\"menu-btn ghost\" hidden>\n          <span>\u0627\u0633\u062a\u0643\u0645\u0627\u0644 \u0627\u0644\u0642\u0644\u0639\u0629</span>\n          <small id=\"continue-sub\">\u0660 \u0645\u0628\u0646\u0649</small>\n        </button>\n      </div>\n      <div class=\"sv-board\">\n        <div class=\"sv-title\">\u0644\u0648\u062d\u0629 \u0627\u0644\u0635\u062f\u0627\u0631\u0629 \u2014 \u0623\u0639\u0644\u0649 \u0645\u0648\u062c\u0629 \u0641\u064a \u0648\u0636\u0639 \u0627\u0644\u062a\u062d\u062f\u064a</div>\n        <div id=\"sv-list\" class=\"sv-list\"></div>\n      </div>\n      <div class=\"menu-foot\"><span id=\"menu-best\">\u0642\u0644\u0639\u0629 \u062c\u062f\u064a\u062f\u0629</span><span>\u0627\u0644\u0645\u0631\u062d\u0644\u0629 \u0665 \u00b7 \u0627\u0644\u0633\u062d\u0631 \u0648\u0627\u0644\u0623\u0628\u0637\u0627\u0644</span></div>\n    </div>\n  </div>\n\n  <section id=\"summary\" class=\"summary\" hidden>\n    <div class=\"sum-card\">\n      <div class=\"sum-title\" id=\"sum-title\">\u0627\u0646\u062a\u0635\u0627\u0631!</div>\n      <div class=\"sum-sub\" id=\"sum-sub\">\u0635\u062f\u0651\u064a\u062a \u0627\u0644\u0645\u0648\u062c\u0629</div>\n      <div class=\"sum-stars\" id=\"sum-stars\"></div>\n      <div class=\"sum-rows\">\n        <div class=\"sum-row\"><span>\u0623\u0639\u062f\u0627\u0621 \u0627\u062a\u0642\u062a\u0644\u0648\u0627</span><b id=\"sum-kills\">0</b></div>\n        <div class=\"sum-row\"><span>\u0645\u0628\u0627\u0646\u064a \u0627\u062a\u0647\u062f\u062a</span><b id=\"sum-lost\">0</b></div>\n        <div class=\"sum-row\"><span>\u0645\u0648\u0627\u0631\u062f \u0645\u0646\u0647\u0648\u0628\u0629</span><b id=\"sum-loot\">0</b></div>\n        <div class=\"sum-row\"><span>\u0627\u0644\u0645\u0648\u062c\u0629</span><b id=\"sum-wave\">1</b></div>\n      </div>\n      <button id=\"sum-btn\" class=\"menu-btn primary\">\u062a\u0645\u0627\u0645</button>\n    </div>\n  </section>\n\n  <div id=\"rotate\">\n    <div class=\"rot-ico\">\ud83d\udcf1</div>\n    <p>\u0644\u0641\u0651 \u0627\u0644\u0645\u0648\u0628\u0627\u064a\u0644 \u0628\u0627\u0644\u0639\u0631\u0636 \u0639\u0634\u0627\u0646 \u062a\u0644\u0639\u0628 \u0635\u062d</p>\n    <button id=\"rotate-go\">\u0634\u063a\u0651\u0644 \u0628\u0627\u0644\u0639\u0631\u0636</button>\n  </div>\n\n  <div id=\"loader\"><div class=\"spinner\"></div><p>\u0628\u0646\u062c\u0647\u0651\u0632 \u0627\u0644\u0623\u0631\u0636\u2026</p></div>\n\n";
+  if (!document.getElementById('p6-style')) {
     var st = document.createElement('style');
-    st.id = 'p5-style'; st.textContent = CSS; document.head.appendChild(st);
+    st.id = 'p6-style'; st.textContent = CSS; document.head.appendChild(st);
   }
   if (!document.getElementById('hud')) {
     var wrap = document.createElement('div');
