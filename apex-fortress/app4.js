@@ -5674,3 +5674,73 @@ window.addEventListener('load', () => {
   document.addEventListener('gesturestart', e => e.preventDefault());
   document.addEventListener('dblclick', e => e.preventDefault());
 });
+
+/* المرحلة ٥: بناء واجهة اللعبة كاملة + أنماط التعويذات */
+(function () {
+  var CSS = `/* ================= المرحلة ٥: التعويذات والبطل ================= */
+#spellbar{position:fixed;left:12px;bottom:calc(118px + env(safe-area-inset-bottom));z-index:6;
+  display:flex;flex-direction:column;align-items:center;gap:7px}
+.spell-title{font-size:10px;color:#9fbaa0;letter-spacing:.5px}
+.spell{position:relative;width:64px;height:64px;border-radius:17px;display:grid;place-items:center;
+  gap:1px;padding:6px 2px 4px;cursor:pointer;font-family:inherit;color:#eef7ea;
+  background:linear-gradient(180deg,rgba(40,64,44,.96),rgba(18,32,22,.97));
+  border:1px solid rgba(255,255,255,.12);
+  box-shadow:0 6px 16px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.12);
+  transition:transform .12s,border-color .2s,box-shadow .2s,opacity .2s}
+.spell:active{transform:translateY(1px) scale(.985)}
+.spell .sp-ico{font-size:21px;line-height:1;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
+.spell .sp-name{font-size:10.5px;font-weight:700}
+.spell .sp-cd{position:absolute;bottom:3px;font-size:9px;color:#ffd88a;font-weight:700}
+.spell.aiming{border-color:var(--amber);box-shadow:0 0 0 2px rgba(245,181,61,.55),0 8px 22px rgba(245,181,61,.3)}
+.spell.off{opacity:.48}
+.spell::after{content:'';position:absolute;inset:0;border-radius:17px;pointer-events:none;
+  background:conic-gradient(rgba(3,10,6,.66) calc(var(--cool,0) * 360deg), rgba(0,0,0,0) 0)}
+.spell.aiming::after{background:none}
+
+#hero-hud{position:fixed;top:calc(58px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+  z-index:6;display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:16px;
+  background:linear-gradient(180deg,rgba(32,50,36,.96),rgba(14,26,18,.96));
+  border:1px solid rgba(245,181,61,.42);box-shadow:0 8px 24px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.1);
+  width:min(400px,calc(100vw - 150px))}
+#hero-hud[hidden]{display:none}
+.hero-face{font-size:19px;line-height:1}
+.hero-main{flex:1;min-width:0}
+.hero-name{font-size:10.5px;color:#ffd88a;display:flex;justify-content:space-between;gap:8px;font-weight:700}
+.hero-name span:last-child{color:#cfe3cb;font-weight:600}
+.hero-bar{margin-top:4px;height:10px;border-radius:99px;background:rgba(0,0,0,.6);overflow:hidden;
+  border:1px solid rgba(255,255,255,.14)}
+.hero-fill{height:100%;width:100%;background:linear-gradient(180deg,#7ef08f,#2fa94a);transition:width .12s linear}
+.hero-ability{display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 10px;border-radius:12px;
+  cursor:pointer;font-family:inherit;color:#20160a;border:1px solid rgba(255,220,150,.7);
+  background:linear-gradient(180deg,#ffd479,#e09a26);
+  box-shadow:0 4px 12px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.5);transition:transform .12s,opacity .2s}
+.hero-ability:active{transform:translateY(1px) scale(.98)}
+.hero-ability .ha-ico{font-size:15px;line-height:1}
+.hero-ability span:last-child{font-size:10.5px;font-weight:800}
+.hero-ability.off{opacity:.55;filter:saturate(.5)}
+.hero-ability[hidden]{display:none}
+@media (max-width:520px){
+  .spell{width:56px;height:56px}
+  .spell .sp-ico{font-size:18px}
+  .spell .sp-name{font-size:9.5px}
+  #spellbar{bottom:calc(104px + env(safe-area-inset-bottom))}
+}
+
+/* أيقونات المرحلة ٥ (SVG بدل الإيموجي) */
+.spell .sp-ico svg{width:23px;height:23px;display:block}
+.hero-face svg{width:20px;height:20px;display:block}
+.hero-ability .ha-ico svg{width:15px;height:15px;display:block}
+.hero-bar{direction:ltr}
+.hero-name #hero-hp-text{direction:ltr;unicode-bidi:isolate}
+`;
+  var HUD = "\n  <div id=\"game\"></div>\n\n  <header id=\"hud\">\n    <div class=\"brand\">\n      <div class=\"logo\">A</div>\n      <div class=\"brand-text\">\n        <h1>\u0628\u0627\u0633\u062a\u064a\u0648\u0646</h1>\n        <span>\u0627\u0644\u0645\u0631\u062d\u0644\u0629 \u0665 \u00b7 \u0627\u0644\u0635\u0648\u062a \u0648\u0627\u0644\u062d\u0641\u0638</span>\n      </div>\n    </div>\n    <div class=\"hud-right\">\n      <button id=\"attack\" class=\"attack\"><span class=\"atk-ico\">\u2694</span><span>\u0647\u062c\u0648\u0645</span></button>\n      <div class=\"chest\" id=\"chest\"><span class=\"coin-ico\"></span><span id=\"coin-count\">0</span></div>\n      <div class=\"chip\" id=\"chip-mode\">\u0627\u0633\u062a\u0643\u0634\u0627\u0641</div>\n    </div>\n  </header>\n\n  <div id=\"hint\" class=\"hint\">\u0627\u0633\u062d\u0628 \u0628\u0625\u0635\u0628\u0639\u0643 \u0644\u062a\u062d\u0631\u064a\u0643 \u0627\u0644\u0643\u0627\u0645\u064a\u0631\u0627 \u00b7 \u0642\u0631\u0651\u0628 \u0628\u0625\u0635\u0628\u0639\u064a\u0646 \u0623\u0648 \u0628\u0639\u062c\u0644\u0629 \u0627\u0644\u0645\u0627\u0648\u0633</div>\n\n  <nav id=\"buildbar\">\n    <div class=\"bar-title\">\u0627\u0628\u0646\u0650 \u0642\u0627\u0639\u062f\u062a\u0643</div>\n    <div class=\"cards\" id=\"cards\">\n      <button class=\"card\" data-type=\"townhall\">\n        <span class=\"thumb\" data-icon=\"townhall\"></span>\n        <span class=\"card-name\">\u0627\u0644\u0628\u064a\u062a \u0627\u0644\u0631\u0626\u064a\u0633\u064a</span>\n        <span class=\"card-sub\">\u0663\u00d7\u0663</span>\n      </button>\n      <button class=\"card\" data-type=\"mine\">\n        <span class=\"thumb\" data-icon=\"mine\"></span>\n        <span class=\"card-name\">\u0645\u0646\u062c\u0645 \u0627\u0644\u0630\u0647\u0628</span>\n        <span class=\"card-sub\">\u0662\u00d7\u0662</span>\n      </button>\n      <button class=\"card\" data-type=\"wall\">\n        <span class=\"thumb\" data-icon=\"wall\"></span>\n        <span class=\"card-name\">\u0633\u0648\u0631 \u062d\u062c\u0631\u064a</span>\n        <span class=\"card-sub\">\u0661\u00d7\u0661</span>\n      </button>\n      <button class=\"card\" data-type=\"cannon\">\n        <span class=\"thumb\" data-icon=\"cannon\"></span>\n        <span class=\"card-name\">\u0627\u0644\u0645\u062f\u0641\u0639 \u0627\u0644\u062b\u0642\u064a\u0644</span>\n        <span class=\"card-sub\">\u0662\u00d7\u0662</span>\n      </button>\n      <button class=\"card\" data-type=\"archer\">\n        <span class=\"thumb\" data-icon=\"archer\"></span>\n        <span class=\"card-name\">\u0628\u0631\u062c \u0627\u0644\u0631\u0645\u0627\u0629</span>\n        <span class=\"card-sub\">\u0662\u00d7\u0662</span>\n      </button>\n      <button class=\"card\" data-type=\"wizard\">\n        <span class=\"thumb\" data-icon=\"wizard\"></span>\n        <span class=\"card-name\">\u0628\u0631\u062c \u0627\u0644\u0633\u0627\u062d\u0631</span>\n        <span class=\"card-sub\">\u0662\u00d7\u0662</span>\n      </button>\n    </div>\n    <button id=\"cancel\" class=\"cancel\" hidden>\u0625\u0644\u063a\u0627\u0621</button>\n  </nav>\n\n  <section id=\"panel\" class=\"panel\" hidden>\n    <button id=\"p-close\" class=\"p-close\" aria-label=\"\u0625\u063a\u0644\u0627\u0642\">\u00d7</button>\n    <div class=\"p-head\">\n      <span id=\"p-name\">\u0645\u0628\u0646\u0649</span>\n      <span id=\"p-level\" class=\"p-badge\">\u0645\u0633\u062a\u0648\u0649 \u0661</span>\n    </div>\n    <div class=\"p-stats\"><span id=\"p-power\">\u0627\u0644\u0642\u0648\u0629 \u0660</span></div>\n    <button id=\"p-upgrade\" class=\"p-upgrade\">\n      <span>\u062a\u0631\u0642\u064a\u0629</span>\n      <span class=\"cost\"><i class=\"coin-ico\"></i><span id=\"p-cost\">0</span></span>\n    </button>\n    <div id=\"p-progress\" class=\"p-progress\" hidden>\u062c\u0627\u0631\u064a \u0627\u0644\u062a\u0631\u0642\u064a\u0629\u2026</div>\n  </section>\n\n  <div id=\"wave\" class=\"wave\" hidden>\n    <span class=\"w-title\" id=\"wave-title\">\u0627\u0644\u0645\u0648\u062c\u0629 \u0661</span>\n    <span class=\"w-sub\" id=\"wave-sub\">\u0660 \u0623\u0639\u062f\u0627\u0621</span>\n  </div>\n\n  <div id=\"toast\" class=\"toast\"></div>\n  <div id=\"menu\" class=\"menu\">\n    <div class=\"menu-bg\"></div>\n    <button id=\"btn-sound\" class=\"sound\" aria-label=\"\u0627\u0644\u0635\u0648\u062a\">\ud83d\udd0a</button>\n    <div class=\"menu-inner\">\n      <div class=\"menu-crest\">B</div>\n      <h1 class=\"menu-title\">\u0628\u0627\u0633\u062a\u064a\u0648\u0646</h1>\n      <p class=\"menu-sub\">BASTION \u00b7 \u0627\u0628\u0646\u0650 \u0642\u0644\u0639\u062a\u0643 \u0648\u0627\u0635\u062f\u0651 \u0627\u0644\u0645\u0648\u062c\u0627\u062a</p>\n      <div class=\"menu-buttons\">\n        <button id=\"btn-start\" class=\"menu-btn primary\">\u0627\u0628\u062f\u0623 \u0627\u0644\u0644\u0639\u0628</button>\n        <button id=\"btn-continue\" class=\"menu-btn ghost\" hidden>\n          <span>\u0627\u0633\u062a\u0643\u0645\u0627\u0644 \u0627\u0644\u0642\u0644\u0639\u0629</span>\n          <small id=\"continue-sub\">\u0660 \u0645\u0628\u0646\u0649</small>\n        </button>\n      </div>\n      <div class=\"menu-foot\"><span id=\"menu-best\">\u0642\u0644\u0639\u0629 \u062c\u062f\u064a\u062f\u0629</span><span>\u0627\u0644\u0645\u0631\u062d\u0644\u0629 \u0665 \u00b7 \u0627\u0644\u0635\u0648\u062a \u0648\u0627\u0644\u062d\u0641\u0638</span></div>\n    </div>\n  </div>\n\n  <section id=\"summary\" class=\"summary\" hidden>\n    <div class=\"sum-card\">\n      <div class=\"sum-title\" id=\"sum-title\">\u0627\u0646\u062a\u0635\u0627\u0631!</div>\n      <div class=\"sum-sub\" id=\"sum-sub\">\u0635\u062f\u0651\u064a\u062a \u0627\u0644\u0645\u0648\u062c\u0629</div>\n      <div class=\"sum-stars\" id=\"sum-stars\"></div>\n      <div class=\"sum-rows\">\n        <div class=\"sum-row\"><span>\u0623\u0639\u062f\u0627\u0621 \u0627\u062a\u0642\u062a\u0644\u0648\u0627</span><b id=\"sum-kills\">0</b></div>\n        <div class=\"sum-row\"><span>\u0645\u0628\u0627\u0646\u064a \u0627\u062a\u0647\u062f\u062a</span><b id=\"sum-lost\">0</b></div>\n        <div class=\"sum-row\"><span>\u0645\u0648\u0627\u0631\u062f \u0645\u0646\u0647\u0648\u0628\u0629</span><b id=\"sum-loot\">0</b></div>\n        <div class=\"sum-row\"><span>\u0627\u0644\u0645\u0648\u062c\u0629</span><b id=\"sum-wave\">1</b></div>\n      </div>\n      <button id=\"sum-btn\" class=\"menu-btn primary\">\u062a\u0645\u0627\u0645</button>\n    </div>\n  </section>\n\n  <div id=\"rotate\">\n    <div class=\"rot-ico\">\ud83d\udcf1</div>\n    <p>\u0644\u0641\u0651 \u0627\u0644\u0645\u0648\u0628\u0627\u064a\u0644 \u0628\u0627\u0644\u0639\u0631\u0636 \u0639\u0634\u0627\u0646 \u062a\u0644\u0639\u0628 \u0635\u062d</p>\n    <button id=\"rotate-go\">\u0634\u063a\u0651\u0644 \u0628\u0627\u0644\u0639\u0631\u0636</button>\n  </div>\n\n  <div id=\"loader\"><div class=\"spinner\"></div><p>\u0628\u0646\u062c\u0647\u0651\u0632 \u0627\u0644\u0623\u0631\u0636\u2026</p></div>\n\n  <div id=\"hero-hud\" hidden>\n    <div class=\"hero-face\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 8l4.2 3.2L12 5l4.8 6.2L21 8l-2 11H5L3 8z\" fill=\"#ffd77a\"/></svg></div>\n    <div class=\"hero-main\">\n      <div class=\"hero-name\"><span>\u0627\u0644\u0645\u0644\u0643 \u0627\u0644\u0628\u0631\u0628\u0631\u064a</span><span id=\"hero-hp-text\" dir=\"ltr\">1700 / 1700</span></div>\n      <div class=\"hero-bar\"><div id=\"hero-hp-fill\" class=\"hero-fill\"></div></div>\n    </div>\n    <button id=\"hero-ability\" class=\"hero-ability\"><span class=\"ha-ico\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 2l2.3 6.4 6.7.5-5.1 4.3 1.6 6.6L12 16.3 6.5 19.8 8.1 13.2 3 8.9l6.7-.5z\" fill=\"#20160a\"/></svg></span><span id=\"hero-ability-cd\">\u0635\u0631\u062e\u0629</span></button>\n  </div>\n\n  <nav id=\"spellbar\">\n    <div class=\"spell-title\">\u062a\u0639\u0648\u064a\u0630\u0627\u062a</div>\n    <button class=\"spell\" data-spell=\"lightning\">\n      <span class=\"sp-ico sp-lightning\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M13.5 2 4 14h5.5L8.5 22 20 9.5h-6L15 2z\" fill=\"#bfe4ff\" stroke=\"#5aa9ff\" stroke-width=\"0.8\"/></svg></span>\n      <span class=\"sp-name\">\u0635\u0627\u0639\u0642\u0629</span><span class=\"sp-cd\"></span>\n    </button>\n    <button class=\"spell\" data-spell=\"heal\">\n      <span class=\"sp-ico\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z\" fill=\"#9dfd9d\" stroke=\"#2fa94a\" stroke-width=\"0.8\"/></svg></span>\n      <span class=\"sp-name\">\u0634\u0641\u0627\u0621</span><span class=\"sp-cd\"></span>\n    </button>\n    <button class=\"spell\" data-spell=\"rage\">\n      <span class=\"sp-ico\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 2c3.4 4.2 6.5 6.6 6.5 10.4A6.5 6.5 0 0 1 12 19a6.5 6.5 0 0 1-6.5-6.6c0-2 .9-3.6 2.2-5.1.5 1.5 1.4 2.2 2.3 2.2.7-2.3.4-4.9 2-7.5z\" fill=\"#d8b6ff\" stroke=\"#8b5cf6\" stroke-width=\"0.8\"/></svg></span>\n      <span class=\"sp-name\">\u063a\u0636\u0628</span><span class=\"sp-cd\"></span>\n    </button>\n  </nav>";
+  if (!document.getElementById('p5-style')) {
+    var st = document.createElement('style');
+    st.id = 'p5-style'; st.textContent = CSS; document.head.appendChild(st);
+  }
+  if (!document.getElementById('hud')) {
+    var wrap = document.createElement('div');
+    wrap.innerHTML = HUD;
+    while (wrap.firstChild) document.body.appendChild(wrap.firstChild);
+  }
+})();
