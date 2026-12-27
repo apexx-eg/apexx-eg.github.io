@@ -6443,7 +6443,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1a12;color:#f3f7ef;
   color:#ffe6a8;background:linear-gradient(180deg,rgba(58,42,14,.95),rgba(30,22,8,.95));
   border:1px solid rgba(245,181,61,.5);box-shadow:0 4px 12px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,220,150,.2)}
 .hud-btn.on{color:#20160a;background:linear-gradient(180deg,#ffd479,#e09a26);border-color:#ffe9b0}
-.survival-hud{position:fixed;top:calc(96px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+.survival-hud{position:fixed;top:calc(128px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
   z-index:6;display:flex;gap:8px;align-items:center;padding:6px 14px;border-radius:999px;
   background:rgba(10,22,14,.86);border:1px solid rgba(245,181,61,.4);color:#ffe3a8;font-size:12px;font-weight:700}
 .survival-hud[hidden]{display:none}
