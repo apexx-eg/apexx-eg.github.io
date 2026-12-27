@@ -80,25 +80,48 @@ const UPGRADE = {
 const COMBAT = {
   /* أبراج الدفاع */
   tower: {
-    cannon: { range: 330, rate: 1500, dmg: 42, splash: 30, kind: 'ball',  label: 'المدفع الثقيل' },
-    archer: { range: 320, rate: 850,  dmg: 17, splash: 0,  kind: 'arrow', label: 'برج الرماة' },
-    wizard: { range: 305, rate: 1700, dmg: 34, splash: 64, kind: 'fire',  label: 'برج الساحر' }
+    cannon: { range: 330, rate: 1500, dmg: 42, splash: 30, kind: 'ball',  label: 'المدفع الثقيل', air: false },
+    archer: { range: 320, rate: 850,  dmg: 17, splash: 0,  kind: 'arrow', label: 'برج الرماة',   air: true },
+    wizard: { range: 305, rate: 1700, dmg: 34, splash: 64, kind: 'fire',  label: 'برج الساحر',   air: true }
   },
   /* الوحدات المهاجمة */
   unit: {
     knight:  { hp: 230, speed: 64,  dmg: 17, rate: 720,  shield: 3, scale: 1.00, name: 'فارس مدرّع' },
     giant:   { hp: 950, speed: 40,  dmg: 55, rate: 1450, scale: 1.32, name: 'عملاق' },
-    breaker: { hp: 95,  speed: 112, dmg: 240, rate: 0,   scale: 0.88, name: 'مفجّر' }
+    breaker: { hp: 95,  speed: 112, dmg: 240, rate: 0,   scale: 0.88, name: 'مفجّر' },
+    /* المرحلة ٥ */
+    dragon:  { hp: 430, speed: 84,  dmg: 44, rate: 1250, scale: 1.00, flying: true, name: 'تنين طائر' },
+    hero:    { hp: 1700, speed: 76, dmg: 96, rate: 920, scale: 1.42, ally: true, name: 'الملك البربري' },
+    militia: { hp: 110, speed: 104, dmg: 13, rate: 640, scale: 0.66, ally: true, name: 'حرس البطل' }
   },
   /* صحة المباني */
   hp: { townhall: 620, mine: 300, wall: 210, cannon: 380, archer: 320, wizard: 350 },
+  /* مضاعفات صعوبة الوحدات الطايرة */
+  airMul: 1,
   /* الموجات */
   waves: [
-    { knights: 4, giants: 0, breakers: 0 },
-    { knights: 5, giants: 1, breakers: 2 },
-    { knights: 6, giants: 2, breakers: 3 },
-    { knights: 8, giants: 3, breakers: 4 }
+    { knights: 4, giants: 0, breakers: 0, dragons: 0 },
+    { knights: 5, giants: 1, breakers: 2, dragons: 1 },
+    { knights: 6, giants: 2, breakers: 3, dragons: 2 },
+    { knights: 8, giants: 3, breakers: 4, dragons: 3 }
   ]
+};
+
+/* ===========================================================
+   المرحلة ٥: التعويذات والبطل
+   =========================================================== */
+const SPELLS = {
+  lightning: { key: 'lightning', name: 'صاعقة', cd: 15000, radius: 160, dmg: 320, stun: 3500 },
+  heal:      { key: 'heal',      name: 'شفاء',  cd: 19000, radius: 155, dur: 5500, hps: 95, repair: 16 },
+  rage:      { key: 'rage',      name: 'غضب',   cd: 21000, radius: 150, dur: 6000, mult: 1.9, towerRate: 0.55 }
+};
+
+const HERO = {
+  abilityCd: 18000,
+  militia: 3,
+  boost: 1.6,
+  boostDur: 6000,
+  rage: 1.9
 };
 /* ===========================================================
    art.js — كل الرسم بيتم بالكود (مفيش صور جاهزة)
@@ -591,966 +614,6 @@ const Art = (function () {
 
   return { paintGround, makeCoin, makeWorker, makeSpark, makeGlow, makePine, makeTree, makeBush, makeRock, makeShadow, makeWaterfall,
            diamond, poly, shade, mix, alpha, cv, rnd, rint, pick, toRgb };
-})();
-/* ===========================================================
-   audio.js — المرحلة ٤: كل الأصوات بتتولد في الكود بـ Web Audio
-   مفيش أي ملفات صوت — كله مذبذبات وضجيج متفلتر
-   =========================================================== */
-const Sfx = {
-  ctx: null,
-  master: null,
-  noise: null,
-  muted: false,
-  ready: false,
-
-  init() {
-    if (this.ctx) return this.ctx;
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
-    try {
-      this.ctx = new AC();
-      this.master = this.ctx.createGain();
-      this.master.gain.value = 0.55;
-      this.master.connect(this.ctx.destination);
-      // مخزن ضجيج أبيض جاهز
-      const len = Math.floor(this.ctx.sampleRate * 1.2);
-      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-      const d = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-      this.noise = buf;
-      this.ready = true;
-    } catch (e) { this.ready = false; }
-    return this.ctx;
-  },
-
-  resume() {
-    this.init();
-    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
-  },
-
-  toggle() {
-    this.muted = !this.muted;
-    if (this.master) this.master.gain.value = this.muted ? 0 : 0.55;
-    return !this.muted;
-  },
-
-  /* ---------- أدوات ---------- */
-  now() { return this.ctx ? this.ctx.currentTime : 0; },
-
-  tone(freq, dur, opt) {
-    if (!this.ready || this.muted) return;
-    opt = opt || {};
-    const t = this.now() + (opt.delay || 0);
-    const o = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    o.type = opt.type || 'sine';
-    o.frequency.setValueAtTime(freq, t);
-    if (opt.to) o.frequency.exponentialRampToValueAtTime(Math.max(20, opt.to), t + dur);
-    const vol = (opt.vol == null ? 0.3 : opt.vol);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.02, dur * 0.2));
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    let node = o;
-    if (opt.filter) {
-      const f = this.ctx.createBiquadFilter();
-      f.type = opt.filter;
-      f.frequency.value = opt.freq || 1200;
-      f.Q.value = opt.q || 1;
-      o.connect(f); node = f;
-    }
-    node.connect(g); g.connect(this.master);
-    o.start(t); o.stop(t + dur + 0.05);
-  },
-
-  burst(dur, opt) {
-    if (!this.ready || this.muted) return;
-    opt = opt || {};
-    const t = this.now() + (opt.delay || 0);
-    const s = this.ctx.createBufferSource();
-    s.buffer = this.noise;
-    s.playbackRate.value = opt.rate || 1;
-    const f = this.ctx.createBiquadFilter();
-    f.type = opt.filter || 'bandpass';
-    f.frequency.setValueAtTime(opt.freq || 1800, t);
-    if (opt.to) f.frequency.exponentialRampToValueAtTime(Math.max(60, opt.to), t + dur);
-    f.Q.value = opt.q || 1;
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(opt.vol == null ? 0.3 : opt.vol, t + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f); f.connect(g); g.connect(this.master);
-    s.start(t); s.stop(t + dur + 0.05);
-  },
-
-  /* ---------- الأصوات ---------- */
-  sword() {                       // سيف بيخبط في درع
-    this.burst(0.14, { freq: 2600, to: 900, q: 2.5, vol: 0.34, filter: 'bandpass' });
-    this.tone(420, 0.12, { type: 'triangle', to: 180, vol: 0.16 });
-    this.tone(1780, 0.09, { type: 'square', vol: 0.05, delay: 0.005 });
-  },
-
-  shield() {                      // ضربة اتصدت بالدرع
-    this.burst(0.18, { freq: 1500, to: 600, q: 1.8, vol: 0.3, filter: 'bandpass' });
-    this.tone(240, 0.16, { type: 'triangle', to: 120, vol: 0.18 });
-    this.tone(980, 0.14, { type: 'sine', vol: 0.06 });
-  },
-
-  arrow() {                       // صفير السهم
-    this.burst(0.26, { freq: 3200, to: 700, q: 6, vol: 0.16, filter: 'bandpass' });
-    this.tone(1500, 0.16, { type: 'sine', to: 500, vol: 0.05 });
-  },
-
-  arrowHit() {                    // غرز السهم
-    this.burst(0.09, { freq: 900, to: 300, q: 2, vol: 0.2 });
-  },
-
-  boom(big) {                     // دوي انفجار
-    const v = big ? 0.55 : 0.36;
-    this.burst(big ? 0.9 : 0.55, { freq: 900, to: 70, q: 0.7, vol: v, filter: 'lowpass' });
-    this.tone(big ? 90 : 130, big ? 0.75 : 0.45, { type: 'sine', to: 34, vol: big ? 0.4 : 0.25 });
-    if (big) this.tone(58, 0.9, { type: 'triangle', to: 28, vol: 0.22, delay: 0.03 });
-  },
-
-  cannon() {                      // المدفع
-    this.burst(0.34, { freq: 1400, to: 120, q: 0.8, vol: 0.4, filter: 'lowpass' });
-    this.tone(150, 0.3, { type: 'sine', to: 55, vol: 0.3 });
-  },
-
-  fire() {                        // كرة نار
-    this.burst(0.4, { freq: 700, to: 1900, q: 0.9, vol: 0.2, filter: 'bandpass' });
-    this.tone(320, 0.3, { type: 'sawtooth', to: 120, vol: 0.09 });
-  },
-
-  coin() {                        // رنين العملة
-    this.tone(1180, 0.16, { type: 'sine', vol: 0.16 });
-    this.tone(1760, 0.22, { type: 'sine', vol: 0.11, delay: 0.05 });
-  },
-
-  coinBig() {
-    [1046, 1318, 1568, 2093].forEach((f, i) => this.tone(f, 0.22, { type: 'sine', vol: 0.12, delay: i * 0.055 }));
-  },
-
-  build() {                       // بناء
-    this.burst(0.2, { freq: 500, to: 200, q: 1, vol: 0.28, filter: 'lowpass' });
-    this.tone(320, 0.2, { type: 'triangle', to: 160, vol: 0.14 });
-    this.tone(880, 0.18, { type: 'sine', vol: 0.06, delay: 0.06 });
-  },
-
-  upgrade() {
-    [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.24, { type: 'triangle', vol: 0.1, delay: i * 0.075 }));
-  },
-
-  hammer() {
-    this.burst(0.08, { freq: 2200, to: 800, q: 3, vol: 0.16 });
-    this.tone(620, 0.07, { type: 'square', to: 300, vol: 0.05 });
-  },
-
-  rally() {                       // صيحة بداية الهجوم
-    // نفخة بور (horn) + هتاف
-    [196, 294, 392].forEach((f, i) => {
-      this.tone(f, 0.55, { type: 'sawtooth', vol: 0.13, delay: i * 0.05, filter: 'lowpass', freq: 900 });
-    });
-    this.tone(196, 0.7, { type: 'sawtooth', to: 262, vol: 0.1, delay: 0.12, filter: 'lowpass', freq: 1200 });
-    this.burst(0.75, { freq: 900, to: 400, q: 0.6, vol: 0.14, filter: 'bandpass', delay: 0.06 });
-    // هتاف بعيد
-    this.burst(0.5, { freq: 700, to: 1100, q: 0.9, vol: 0.1, filter: 'bandpass', delay: 0.35 });
-  },
-
-  victory() {
-    [523, 659, 784, 1046, 1318].forEach((f, i) => this.tone(f, 0.4, { type: 'triangle', vol: 0.12, delay: i * 0.12 }));
-    this.tone(262, 0.8, { type: 'sine', vol: 0.1, delay: 0.1 });
-  },
-
-  defeat() {
-    [392, 349, 294, 196].forEach((f, i) => this.tone(f, 0.5, { type: 'triangle', vol: 0.12, delay: i * 0.16 }));
-    this.tone(98, 1.1, { type: 'sine', to: 60, vol: 0.16, delay: 0.2 });
-  },
-
-  click() { this.tone(660, 0.06, { type: 'square', vol: 0.07 }); },
-  star() { this.tone(1318, 0.18, { type: 'sine', vol: 0.1 }); }
-};
-/* ===========================================================
-   juice.js — المرحلة ٤: الإحساس السينمائي
-   Hit-stop لحظي، اهتزاز شاشة، وأرقام ضرر طايرة
-   =========================================================== */
-const Juice = {
-  init(scene) {
-    this.scene = scene;
-    this.timeScale = 1;
-    this.stopUntil = 0;
-    this.numbers = [];
-  },
-
-  /* سرعة اللعبة: بتتقلّ لحظة الضربة الكبيرة */
-  hitStop(ms, strength) {
-    const now = performance.now();
-    if (now < this.stopUntil) return;
-    this.timeScale = strength == null ? 0.08 : strength;
-    this.stopUntil = now + (ms || 80);
-    if (this.scene) {
-      this.scene.tweens.timeScale = Math.max(0.35, this.timeScale);
-      this.scene.time.timeScale = Math.max(0.35, this.timeScale);
-    }
-  },
-
-  update() {
-    if (this.timeScale < 1 && performance.now() > this.stopUntil) {
-      this.timeScale = 1;
-      if (this.scene) {
-        this.scene.tweens.timeScale = 1;
-        this.scene.time.timeScale = 1;
-      }
-    }
-  },
-
-  shake(dur, intensity) {
-    if (this.scene) this.scene.cameras.main.shake(dur, intensity);
-  },
-
-  /* رقم ضرر بيطير لفوق */
-  damage(x, y, amount, kind) {
-    if (!this.scene) return;
-    const n = Math.max(1, Math.round(amount));
-    const style = {
-      unit:     { color: '#fff3d0', stroke: '#4a2a00', size: 19 },
-      shield:   { color: '#bfe8ff', stroke: '#123a55', size: 17 },
-      building: { color: '#ffd08a', stroke: '#5a1a00', size: 18 },
-      crit:     { color: '#ff9a6b', stroke: '#4a0d00', size: 24 },
-      coin:     { color: '#ffe36b', stroke: '#5a3a00', size: 18 },
-      heal:     { color: '#9dfd9d', stroke: '#0c3a10', size: 17 }
-    }[kind || 'unit'];
-    const txt = (kind === 'coin' ? '+' : '-') + n;
-    const t = this.scene.add.text(
-      x + Art.rnd(-10, 10), y + Art.rnd(-8, 4), txt, {
-        fontFamily: 'system-ui, Tahoma, sans-serif',
-        fontSize: style.size + 'px',
-        color: style.color,
-        fontStyle: 'bold',
-        stroke: style.stroke,
-        strokeThickness: 4
-      }
-    ).setOrigin(0.5).setDepth(40000).setScale(0.6);
-    this.scene.tweens.add({ targets: t, scale: 1, duration: 130, ease: 'Back.easeOut' });
-    this.scene.tweens.add({
-      targets: t,
-      y: t.y - Art.rnd(34, 54),
-      x: t.x + Art.rnd(-18, 18),
-      alpha: 0,
-      duration: 760,
-      delay: 90,
-      ease: 'Cubic.easeOut',
-      onComplete: () => t.destroy()
-    });
-  },
-
-  /* كلمة كبيرة على الشاشة (زي «موجة جديدة») */
-  banner(text, color) {
-    if (!this.scene) return;
-    const cam = this.scene.cameras.main;
-    const t = this.scene.add.text(cam.width / 2, cam.height * 0.34, text, {
-      fontFamily: 'system-ui, Tahoma, sans-serif',
-      fontSize: '44px',
-      color: color || '#ffe9b0',
-      fontStyle: 'bold',
-      stroke: '#20140a',
-      strokeThickness: 7
-    }).setOrigin(0.5).setScrollFactor(0).setDepth(45000).setScale(0.4).setAlpha(0);
-    this.scene.tweens.add({ targets: t, scale: 1, alpha: 1, duration: 260, ease: 'Back.easeOut' });
-    this.scene.tweens.add({
-      targets: t, alpha: 0, y: t.y - 40, duration: 700, delay: 850,
-      onComplete: () => t.destroy()
-    });
-  }
-};
-/* ===========================================================
-   unitart.js — المرحلة ٣: رسم الوحدات والمقذوفات والمؤثرات
-   كل الفريمات مرسومة بالكود على كانفس، والحركة بتتعمل بتبديل
-   التيكستشرز (run / atk / die) لكل وحدة.
-   =========================================================== */
-const UnitArt = (function () {
-  const cv = Art.cv, rnd = Art.rnd, alpha = Art.alpha, shade = Art.shade;
-  const TAU = Math.PI * 2;
-
-  /* ---------- أدوات ---------- */
-  function limb(ctx, x1, y1, x2, y2, w, color) {
-    ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-  }
-  function joint(ctx, x, y, w, color) {
-    ctx.fillStyle = color;
-    ctx.beginPath(); ctx.arc(x, y, w, 0, TAU); ctx.fill();
-  }
-  function softShadow(ctx, cx, base, rx, ry, a) {
-    const g = ctx.createRadialGradient(cx, base, 1, cx, base, rx);
-    g.addColorStop(0, 'rgba(8,20,10,' + a + ')');
-    g.addColorStop(1, 'rgba(8,20,10,0)');
-    ctx.save(); ctx.translate(cx, base); ctx.scale(1, ry / rx); ctx.translate(-cx, -base);
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(cx, base, rx, 0, TAU); ctx.fill();
-    ctx.restore();
-  }
-
-  /* ===========================================================
-     الفارس المدرّع — knights
-     =========================================================== */
-  function knightFrame(p) {
-    const W = 72, H = 90, c = cv(W, H), ctx = c.getContext('2d');
-    const cx = W / 2 - 1, base = H - 7;
-    const bob = p.bob || 0, la = p.legA || 0, ra = p.legB || 0;
-    const sword = p.sword || -0.9;
-    const hipY = base - 31 + bob;
-
-    softShadow(ctx, cx + 2, base, 22, 8, 0.45);
-
-    ctx.save();
-    if (p.tilt) { ctx.translate(cx, base); ctx.rotate(p.tilt); ctx.translate(-cx, -base); }
-    if (p.alpha != null) ctx.globalAlpha = p.alpha;
-
-    const leg = (hx, ang, dark) => {
-      const kx = hx + Math.sin(ang) * 13, ky = hipY + Math.cos(ang) * 15;
-      const fx = kx + Math.sin(ang * 0.35) * 4, fy = ky + 15;
-      limb(ctx, hx, hipY, kx, ky, 9, dark ? '#5a646e' : '#6d7883');
-      limb(ctx, kx, ky, fx, fy, 7.5, dark ? '#4a545d' : '#5b656f');
-      joint(ctx, kx, ky, 4.6, '#8f9aa5');
-      ctx.fillStyle = dark ? '#3a2b1c' : '#4a3722';
-      ctx.beginPath();
-      ctx.moveTo(fx - 4, fy); ctx.lineTo(fx + 7, fy);
-      ctx.lineTo(fx + 6, fy + 4.5); ctx.lineTo(fx - 4.5, fy + 4.5);
-      ctx.closePath(); ctx.fill();
-    };
-    leg(cx - 5, ra, true);
-    leg(cx + 5, la, false);
-
-    const shx = cx - 13 + (p.shieldX || 0), shy = hipY - 8;
-    ctx.save();
-    ctx.translate(shx, shy); ctx.rotate(p.shieldRot || -0.12);
-    const sg = ctx.createLinearGradient(-11, -14, 11, 14);
-    sg.addColorStop(0, '#eef4f8'); sg.addColorStop(0.45, '#b9c4cd');
-    sg.addColorStop(1, '#6f7a85');
-    ctx.fillStyle = sg;
-    ctx.beginPath();
-    ctx.moveTo(0, -15); ctx.quadraticCurveTo(11, -13, 11, -2);
-    ctx.quadraticCurveTo(11, 11, 0, 17);
-    ctx.quadraticCurveTo(-11, 11, -11, -2);
-    ctx.quadraticCurveTo(-11, -13, 0, -15);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#3f4952'; ctx.lineWidth = 1.6; ctx.stroke();
-    ctx.fillStyle = 'rgba(190,52,40,0.85)';
-    ctx.fillRect(-11, -3, 22, 5);
-    ctx.fillStyle = '#f3c14a';
-    ctx.beginPath(); ctx.arc(0, -6, 4.2, 0, TAU); ctx.fill();
-    ctx.strokeStyle = '#a9750f'; ctx.lineWidth = 1.2; ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(-6, -10); ctx.lineTo(-1, -13); ctx.stroke();
-    ctx.restore();
-
-    const tg = ctx.createLinearGradient(cx - 11, hipY - 26, cx + 11, hipY);
-    tg.addColorStop(0, '#f0f5f9'); tg.addColorStop(0.4, '#aab6c1');
-    tg.addColorStop(0.75, '#6b7783'); tg.addColorStop(1, '#48525b');
-    ctx.fillStyle = tg;
-    ctx.beginPath();
-    ctx.moveTo(cx - 10, hipY + 2);
-    ctx.quadraticCurveTo(cx - 12, hipY - 14, cx - 9, hipY - 24);
-    ctx.lineTo(cx + 9, hipY - 24);
-    ctx.quadraticCurveTo(cx + 12, hipY - 14, cx + 10, hipY + 2);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#39424a'; ctx.lineWidth = 1.4; ctx.stroke();
-    ctx.fillStyle = '#5a3c22'; ctx.fillRect(cx - 10, hipY - 3, 20, 4);
-    ctx.fillStyle = '#f3c14a'; ctx.fillRect(cx - 2.5, hipY - 3.5, 5, 5);
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(cx - 6, hipY - 20); ctx.quadraticCurveTo(cx - 7, hipY - 10, cx - 5, hipY - 2); ctx.stroke();
-
-    const px = cx + 9, py = hipY - 22;
-    const pg = ctx.createRadialGradient(px - 2, py - 2, 1, px, py, 9);
-    pg.addColorStop(0, '#f2f7fb'); pg.addColorStop(0.6, '#9aa6b1'); pg.addColorStop(1, '#525c66');
-    ctx.fillStyle = pg;
-    ctx.beginPath(); ctx.ellipse(px, py, 8, 7, -0.2, 0, TAU); ctx.fill();
-    ctx.strokeStyle = '#39424a'; ctx.lineWidth = 1.2; ctx.stroke();
-
-    const ex = cx + 14, ey = hipY - 10 + (p.handY || 0);
-    limb(ctx, px, py + 2, ex, ey, 6.5, '#7d8892');
-    joint(ctx, ex, ey, 4.4, '#c8a074');
-    ctx.save();
-    ctx.translate(ex, ey); ctx.rotate(sword);
-    ctx.fillStyle = '#6b4a25'; ctx.fillRect(-2.4, -2, 4.8, 11);
-    ctx.fillStyle = '#f3c14a'; ctx.fillRect(-7, -3.5, 14, 3.4);
-    const bg = ctx.createLinearGradient(-3, 0, 3, 0);
-    bg.addColorStop(0, '#ffffff'); bg.addColorStop(0.5, '#d3dde6'); bg.addColorStop(1, '#8b97a2');
-    ctx.fillStyle = bg;
-    ctx.beginPath();
-    ctx.moveTo(-3, -4); ctx.lineTo(3, -4); ctx.lineTo(2.4, -40); ctx.lineTo(0, -46); ctx.lineTo(-2.4, -40);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#4a555f'; ctx.lineWidth = 1.1; ctx.stroke();
-    ctx.restore();
-
-    const hy = hipY - 31;
-    ctx.fillStyle = '#d8b48c';
-    ctx.beginPath(); ctx.arc(cx, hy, 7.2, 0, TAU); ctx.fill();
-    const hg = ctx.createLinearGradient(cx - 8, hy - 9, cx + 8, hy + 4);
-    hg.addColorStop(0, '#f4f8fc'); hg.addColorStop(0.5, '#a9b5c0'); hg.addColorStop(1, '#5d6872');
-    ctx.fillStyle = hg;
-    ctx.beginPath();
-    ctx.arc(cx, hy - 1, 8.4, Math.PI, 0);
-    ctx.lineTo(cx + 8.4, hy + 4);
-    ctx.lineTo(cx - 8.4, hy + 4);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#3a444c'; ctx.lineWidth = 1.3; ctx.stroke();
-    ctx.fillStyle = '#1b2126';
-    ctx.fillRect(cx - 6.4, hy + 0.5, 12.8, 2.6);
-    ctx.fillStyle = '#c8402f';
-    ctx.beginPath();
-    ctx.moveTo(cx - 1, hy - 9);
-    ctx.quadraticCurveTo(cx - 10, hy - 18, cx - 13, hy - 12);
-    ctx.quadraticCurveTo(cx - 8, hy - 9, cx - 1, hy - 7);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#8e2318';
-    ctx.beginPath(); ctx.moveTo(cx - 1, hy - 8); ctx.quadraticCurveTo(cx - 8, hy - 15, cx - 12, hy - 11);
-    ctx.quadraticCurveTo(cx - 7, hy - 9, cx - 1, hy - 7); ctx.closePath(); ctx.fill();
-
-    ctx.restore();
-    return c;
-  }
-
-  /* ===========================================================
-     العملاق — giants
-     =========================================================== */
-  function giantFrame(p) {
-    const W = 104, H = 126, c = cv(W, H), ctx = c.getContext('2d');
-    const cx = W / 2, base = H - 8;
-    const bob = p.bob || 0, la = p.legA || 0, ra = p.legB || 0;
-    const hipY = base - 42 + bob;
-
-    softShadow(ctx, cx, base, 34, 12, 0.5);
-
-    ctx.save();
-    if (p.tilt) { ctx.translate(cx, base); ctx.rotate(p.tilt); ctx.translate(-cx, -base); }
-    if (p.alpha != null) ctx.globalAlpha = p.alpha;
-
-    const skin = ctx.createLinearGradient(cx - 26, hipY - 50, cx + 26, hipY + 10);
-    skin.addColorStop(0, '#e6bd91'); skin.addColorStop(0.45, '#c2926a'); skin.addColorStop(1, '#8a6242');
-    const skinDark = '#7d5738';
-
-    const leg = (hx, ang) => {
-      const kx = hx + Math.sin(ang) * 15, ky = hipY + Math.cos(ang) * 20;
-      const fx = kx + Math.sin(ang * 0.3) * 5, fy = ky + 20;
-      limb(ctx, hx, hipY, kx, ky, 20, '#b98a62');
-      limb(ctx, kx, ky, fx, fy, 16, '#a87a55');
-      ctx.fillStyle = '#4c3520';
-      ctx.beginPath();
-      ctx.moveTo(fx - 10, fy); ctx.lineTo(fx + 12, fy);
-      ctx.lineTo(fx + 11, fy + 8); ctx.lineTo(fx - 11, fy + 8);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      ctx.fillRect(fx - 10, fy, 21, 2.5);
-    };
-    leg(cx - 12, ra); leg(cx + 12, la);
-
-    ctx.fillStyle = '#6b4a25';
-    ctx.beginPath();
-    ctx.moveTo(cx - 26, hipY + 4); ctx.lineTo(cx + 26, hipY + 4);
-    ctx.lineTo(cx + 22, hipY + 22); ctx.lineTo(cx - 22, hipY + 22);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#3f2a14'; ctx.lineWidth = 1.6;
-    for (let i = -2; i <= 2; i++) {
-      ctx.beginPath(); ctx.moveTo(cx + i * 10, hipY + 6); ctx.lineTo(cx + i * 9, hipY + 21); ctx.stroke();
-    }
-    ctx.fillStyle = '#f3c14a';
-    for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.arc(cx + i * 10, hipY + 8, 1.6, 0, TAU); ctx.fill(); }
-
-    ctx.fillStyle = skin;
-    ctx.beginPath();
-    ctx.moveTo(cx - 24, hipY + 6);
-    ctx.quadraticCurveTo(cx - 32, hipY - 26, cx - 20, hipY - 46);
-    ctx.quadraticCurveTo(cx, hipY - 56, cx + 20, hipY - 46);
-    ctx.quadraticCurveTo(cx + 32, hipY - 26, cx + 24, hipY + 6);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(120,80,50,0.35)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(cx, hipY - 40); ctx.lineTo(cx, hipY + 2); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(cx - 11, hipY - 22, 9, 6, 0.2, 0, TAU); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(cx + 11, hipY - 22, 9, 6, -0.2, 0, TAU); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,235,210,0.3)'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(cx - 16, hipY - 38); ctx.quadraticCurveTo(cx - 22, hipY - 20, cx - 18, hipY - 4); ctx.stroke();
-
-    const armUp = p.armUp || 0;
-    const arm = (side, ang) => {
-      const sx = cx + side * 22, sy = hipY - 40;
-      const ex = sx + side * Math.cos(ang) * 24, ey = sy + Math.sin(ang) * 26;
-      limb(ctx, sx, sy, ex, ey, 15, '#c2926a');
-      joint(ctx, sx, sy, 10, skin);
-      ctx.fillStyle = '#b98a62';
-      ctx.beginPath(); ctx.arc(ex, ey, 9.5, 0, TAU); ctx.fill();
-      ctx.strokeStyle = skinDark; ctx.lineWidth = 1.5; ctx.stroke();
-      return [ex, ey];
-    };
-    arm(-1, 1.35 + armUp * 1.2);
-    const a2 = arm(1, 1.35 + armUp * 1.2);
-    if (p.club !== false) {
-      ctx.save();
-      ctx.translate(a2[0], a2[1]);
-      ctx.rotate(1.15 - armUp * 1.1);
-      ctx.fillStyle = '#5b3a1f';
-      ctx.fillRect(-3.5, -6, 7, 44);
-      const cg = ctx.createLinearGradient(-12, -30, 12, 6);
-      cg.addColorStop(0, '#9c6a3c'); cg.addColorStop(1, '#4e3018');
-      ctx.fillStyle = cg;
-      ctx.beginPath(); ctx.ellipse(0, -22, 13, 17, 0.15, 0, TAU); ctx.fill();
-      ctx.strokeStyle = '#3a2410'; ctx.lineWidth = 1.6; ctx.stroke();
-      ctx.fillStyle = 'rgba(255,220,180,0.25)';
-      ctx.beginPath(); ctx.ellipse(-4, -28, 5, 7, 0.2, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#cfd6dd';
-      [[-8, -14], [7, -18], [0, -34]].forEach(([sx2, sy2]) => {
-        ctx.beginPath(); ctx.arc(sx2, sy2, 1.8, 0, TAU); ctx.fill();
-      });
-      ctx.restore();
-    }
-
-    const hy = hipY - 60;
-    ctx.fillStyle = skin;
-    ctx.beginPath(); ctx.arc(cx, hy, 14, 0, TAU); ctx.fill();
-    ctx.strokeStyle = skinDark; ctx.lineWidth = 1.5; ctx.stroke();
-    ctx.fillStyle = '#4a3524';
-    ctx.beginPath();
-    ctx.moveTo(cx - 12, hy + 2); ctx.quadraticCurveTo(cx, hy + 22, cx + 12, hy + 2);
-    ctx.quadraticCurveTo(cx, hy + 12, cx - 12, hy + 2); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#2a1d12';
-    ctx.beginPath(); ctx.arc(cx - 5, hy - 3, 2.2, 0, TAU); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx + 5, hy - 3, 2.2, 0, TAU); ctx.fill();
-    ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.moveTo(cx - 9, hy - 8); ctx.lineTo(cx - 2, hy - 5); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx + 9, hy - 8); ctx.lineTo(cx + 2, hy - 5); ctx.stroke();
-    ctx.fillStyle = '#6b4a25';
-    ctx.fillRect(cx - 14, hy - 12, 28, 4);
-    ctx.fillStyle = '#f3c14a'; ctx.beginPath(); ctx.arc(cx, hy - 10, 2.4, 0, TAU); ctx.fill();
-
-    ctx.restore();
-    return c;
-  }
-
-  /* ===========================================================
-     مفجّر الأسوار — wall breakers
-     =========================================================== */
-  function breakerFrame(p) {
-    const W = 58, H = 74, c = cv(W, H), ctx = c.getContext('2d');
-    const cx = W / 2, base = H - 6;
-    const bob = p.bob || 0, la = p.legA || 0, ra = p.legB || 0;
-    const hipY = base - 20 + bob;
-
-    softShadow(ctx, cx, base, 16, 6, 0.45);
-
-    ctx.save();
-    if (p.tilt) { ctx.translate(cx, base); ctx.rotate(p.tilt); ctx.translate(-cx, -base); }
-    if (p.alpha != null) ctx.globalAlpha = p.alpha;
-
-    const green = ctx.createLinearGradient(cx - 10, hipY - 16, cx + 10, hipY + 6);
-    green.addColorStop(0, '#a8d472'); green.addColorStop(0.5, '#74ad46'); green.addColorStop(1, '#43712a');
-
-    const leg = (hx, ang) => {
-      const kx = hx + Math.sin(ang) * 8, ky = hipY + Math.cos(ang) * 8;
-      const fx = kx + Math.sin(ang * 0.4) * 3, fy = ky + 10;
-      limb(ctx, hx, hipY, kx, ky, 6, '#5d9138');
-      limb(ctx, kx, ky, fx, fy, 5, '#4e7c2e');
-      ctx.fillStyle = '#4a3520';
-      ctx.beginPath(); ctx.ellipse(fx, fy + 1, 4.4, 2.6, 0, 0, TAU); ctx.fill();
-    };
-    leg(cx - 4, ra); leg(cx + 4, la);
-
-    ctx.fillStyle = green;
-    ctx.beginPath();
-    ctx.moveTo(cx - 8, hipY + 4);
-    ctx.quadraticCurveTo(cx - 11, hipY - 10, cx - 7, hipY - 16);
-    ctx.lineTo(cx + 7, hipY - 16);
-    ctx.quadraticCurveTo(cx + 11, hipY - 10, cx + 8, hipY + 4);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#3a5c22'; ctx.lineWidth = 1.3; ctx.stroke();
-    ctx.fillStyle = '#7a4f28';
-    ctx.fillRect(cx - 8, hipY - 8, 16, 5);
-    ctx.fillStyle = '#c8a074';
-    ctx.fillRect(cx - 2, hipY - 8, 4, 5);
-
-    const lift = p.lift == null ? 1 : p.lift;
-    const hx2 = cx + 2, hy2 = hipY - 16 - lift * 12;
-    limb(ctx, cx - 7, hipY - 13, cx - 11, hipY - 6, 4.6, '#74ad46');
-    limb(ctx, cx + 7, hipY - 13, hx2 + 6, hy2 + 4, 4.6, '#74ad46');
-    limb(ctx, cx - 6, hipY - 14, hx2 - 8, hy2 + 4, 4.6, '#74ad46');
-
-    const hy = hipY - 24;
-    ctx.fillStyle = green;
-    ctx.beginPath(); ctx.arc(cx, hy, 7.5, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#3d6b24';
-    ctx.beginPath(); ctx.arc(cx, hy - 1, 8.4, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
-    ctx.fillStyle = '#ffe14a';
-    ctx.beginPath(); ctx.arc(cx - 3, hy + 1, 1.9, 0, TAU); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx + 3, hy + 1, 1.9, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#22180c';
-    ctx.beginPath(); ctx.arc(cx - 3, hy + 1, 0.9, 0, TAU); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx + 3, hy + 1, 0.9, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#fff8e0';
-    ctx.beginPath(); ctx.moveTo(cx - 3, hy + 4); ctx.lineTo(cx - 1, hy + 7); ctx.lineTo(cx + 1, hy + 4); ctx.closePath(); ctx.fill();
-
-    if (p.bomb !== false) {
-      const bx = hx2, by = hy2;
-      const bg = ctx.createRadialGradient(bx - 3, by - 4, 1, bx, by, 9);
-      bg.addColorStop(0, '#5a5a62'); bg.addColorStop(0.6, '#2a2a30'); bg.addColorStop(1, '#101014');
-      ctx.fillStyle = bg;
-      ctx.beginPath(); ctx.arc(bx, by, 8.5, 0, TAU); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.arc(bx - 2, by - 2, 5, Math.PI * 0.8, Math.PI * 1.6); ctx.stroke();
-      ctx.strokeStyle = '#b08040'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(bx + 3, by - 7);
-      ctx.quadraticCurveTo(bx + 9, by - 13, bx + 6, by - 17); ctx.stroke();
-      const fg = ctx.createRadialGradient(bx + 6, by - 17, 0, bx + 6, by - 17, 5);
-      fg.addColorStop(0, 'rgba(255,255,220,1)'); fg.addColorStop(0.4, 'rgba(255,170,40,0.9)');
-      fg.addColorStop(1, 'rgba(255,120,0,0)');
-      ctx.fillStyle = fg;
-      ctx.beginPath(); ctx.arc(bx + 6, by - 17, 5, 0, TAU); ctx.fill();
-    }
-
-    ctx.restore();
-    return c;
-  }
-
-  /* ===========================================================
-     أشكال صغيرة: مدفع، رامي، ساحر
-     =========================================================== */
-  function turretCannon() {
-    const W = 150, H = 52, c = cv(W, H), ctx = c.getContext('2d');
-    const cy = H / 2;
-    const g = ctx.createLinearGradient(0, cy - 17, 0, cy + 17);
-    g.addColorStop(0, '#98a3ad'); g.addColorStop(0.3, '#5c6670');
-    g.addColorStop(0.7, '#333a42'); g.addColorStop(1, '#151a1f');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.moveTo(8, cy - 14); ctx.lineTo(126, cy - 12);
-    ctx.lineTo(126, cy + 12); ctx.lineTo(8, cy + 16);
-    ctx.closePath(); ctx.fill();
-    [0.2, 0.55, 0.88].forEach(t => {
-      const x = 8 + (118 * t);
-      ctx.fillStyle = '#3d4750';
-      ctx.fillRect(x - 6, cy - 16, 12, 32);
-      ctx.fillStyle = 'rgba(255,255,255,0.22)';
-      ctx.fillRect(x - 6, cy - 16, 12, 3.5);
-    });
-    ctx.fillStyle = '#0d1116';
-    ctx.beginPath(); ctx.ellipse(128, cy, 8, 12.5, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#39424b';
-    ctx.beginPath(); ctx.ellipse(126, cy - 1.5, 6, 9.5, 0, 0, TAU); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.32)'; ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.moveTo(14, cy - 11); ctx.lineTo(120, cy - 9.5); ctx.stroke();
-    ctx.fillStyle = '#4a3520';
-    ctx.beginPath(); ctx.arc(10, cy, 11, 0, TAU); ctx.fill();
-    return c;
-  }
-
-  function archerFigure(draw) {
-    const W = 46, H = 60, c = cv(W, H), ctx = c.getContext('2d');
-    const cx = W / 2 - 2, base = H - 4;
-    limb(ctx, cx - 3, base - 16, cx - 5, base, 4.4, '#5b7d4a');
-    limb(ctx, cx + 3, base - 16, cx + 5, base, 4.4, '#4e6f3e');
-    const g = ctx.createLinearGradient(cx - 8, base - 34, cx + 8, base - 12);
-    g.addColorStop(0, '#8fbf62'); g.addColorStop(1, '#3f6a2c');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.moveTo(cx - 7, base - 13); ctx.lineTo(cx + 7, base - 13);
-    ctx.lineTo(cx + 6, base - 32); ctx.lineTo(cx - 6, base - 32); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#8a5a32'; ctx.lineWidth = 2.6;
-    ctx.beginPath(); ctx.arc(cx + 9, base - 26, 12, -1.25, 1.25); ctx.stroke();
-    ctx.strokeStyle = 'rgba(240,240,225,0.85)'; ctx.lineWidth = 1.1;
-    const pull = draw ? 5 : 0;
-    ctx.beginPath();
-    ctx.moveTo(cx + 12.5, base - 37); ctx.lineTo(cx + 5 - pull, base - 26); ctx.lineTo(cx + 12.5, base - 15);
-    ctx.stroke();
-    if (draw) {
-      ctx.strokeStyle = '#c9a06a'; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.moveTo(cx + 4, base - 26); ctx.lineTo(cx + 20, base - 26); ctx.stroke();
-      ctx.fillStyle = '#dfe7ee';
-      ctx.beginPath(); ctx.moveTo(cx + 22, base - 26); ctx.lineTo(cx + 17, base - 28.5);
-      ctx.lineTo(cx + 17, base - 23.5); ctx.closePath(); ctx.fill();
-    }
-    ctx.fillStyle = '#e8bb8f';
-    ctx.beginPath(); ctx.arc(cx, base - 37, 6, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#4e7c34';
-    ctx.beginPath(); ctx.arc(cx, base - 38, 6.8, Math.PI * 0.98, Math.PI * 2.02); ctx.fill();
-    ctx.fillStyle = '#c8402f';
-    ctx.beginPath(); ctx.moveTo(cx + 1, base - 44); ctx.quadraticCurveTo(cx - 9, base - 50, cx - 11, base - 44);
-    ctx.quadraticCurveTo(cx - 6, base - 43, cx + 1, base - 42); ctx.closePath(); ctx.fill();
-    return c;
-  }
-
-  function wizardFigure() {
-    const W = 50, H = 64, c = cv(W, H), ctx = c.getContext('2d');
-    const cx = W / 2 - 1, base = H - 4;
-    const g = ctx.createLinearGradient(cx - 11, base - 40, cx + 11, base);
-    g.addColorStop(0, '#7a5cc4'); g.addColorStop(0.55, '#4b3389'); g.addColorStop(1, '#2b1d52');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.moveTo(cx - 12, base); ctx.lineTo(cx + 12, base);
-    ctx.lineTo(cx + 8, base - 34); ctx.lineTo(cx - 8, base - 34);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#f3c14a';
-    ctx.fillRect(cx - 10, base - 24, 20, 3);
-    limb(ctx, cx - 7, base - 30, cx - 12, base - 20, 4.6, '#4b3389');
-    limb(ctx, cx + 7, base - 30, cx + 13, base - 22, 4.6, '#4b3389');
-    ctx.fillStyle = '#e8bb8f';
-    ctx.beginPath(); ctx.arc(cx, base - 39, 6.2, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#efe6ff';
-    ctx.beginPath();
-    ctx.moveTo(cx - 11, base - 42); ctx.lineTo(cx + 11, base - 42);
-    ctx.lineTo(cx + 2, base - 60); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#6b4fa8';
-    ctx.beginPath();
-    ctx.moveTo(cx - 11, base - 42); ctx.lineTo(cx + 11, base - 42);
-    ctx.lineTo(cx + 9, base - 45); ctx.lineTo(cx - 9, base - 45); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#6b4a25'; ctx.lineWidth = 2.6;
-    ctx.beginPath(); ctx.moveTo(cx + 14, base - 4); ctx.lineTo(cx + 16, base - 34); ctx.stroke();
-    const og = ctx.createRadialGradient(cx + 16, base - 36, 0, cx + 16, base - 36, 7);
-    og.addColorStop(0, 'rgba(255,240,255,1)'); og.addColorStop(0.35, 'rgba(180,120,255,0.9)');
-    og.addColorStop(1, 'rgba(120,60,220,0)');
-    ctx.fillStyle = og;
-    ctx.beginPath(); ctx.arc(cx + 16, base - 36, 7, 0, TAU); ctx.fill();
-    return c;
-  }
-
-  /* ===========================================================
-     مقذوفات ومؤثرات
-     =========================================================== */
-  function arrowTex() {
-    const W = 40, H = 12, c = cv(W, H), ctx = c.getContext('2d');
-    const cy = H / 2;
-    ctx.fillStyle = '#a97c48'; ctx.fillRect(4, cy - 1, 26, 2);
-    ctx.fillStyle = '#dfe7ee';
-    ctx.beginPath(); ctx.moveTo(38, cy); ctx.lineTo(28, cy - 4); ctx.lineTo(28, cy + 4); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#c8402f';
-    ctx.beginPath(); ctx.moveTo(2, cy - 5); ctx.lineTo(10, cy - 1); ctx.lineTo(10, cy + 1); ctx.lineTo(2, cy + 5); ctx.closePath(); ctx.fill();
-    return c;
-  }
-  function ballTex() {
-    const S = 22, c = cv(S, S), ctx = c.getContext('2d');
-    const g = ctx.createRadialGradient(S * 0.35, S * 0.32, 1, S / 2, S / 2, S / 2);
-    g.addColorStop(0, '#8d949c'); g.addColorStop(0.5, '#3a4046'); g.addColorStop(1, '#0d1013');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(S / 2, S / 2, S / 2 - 1, 0, TAU); ctx.fill();
-    return c;
-  }
-  function fireTex() {
-    const S = 34, c = cv(S, S), ctx = c.getContext('2d');
-    const g = ctx.createRadialGradient(S / 2, S / 2, 1, S / 2, S / 2, S / 2);
-    g.addColorStop(0, 'rgba(255,255,245,1)'); g.addColorStop(0.25, 'rgba(255,230,130,1)');
-    g.addColorStop(0.55, 'rgba(255,140,30,0.92)'); g.addColorStop(1, 'rgba(200,50,0,0)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
-    ctx.strokeStyle = 'rgba(255,190,80,0.6)'; ctx.lineWidth = 2;
-    for (let i = 0; i < 5; i++) {
-      const a = rnd(0, TAU);
-      ctx.beginPath();
-      ctx.moveTo(S / 2 + Math.cos(a) * 6, S / 2 + Math.sin(a) * 6);
-      ctx.lineTo(S / 2 + Math.cos(a) * 14, S / 2 + Math.sin(a) * 14);
-      ctx.stroke();
-    }
-    return c;
-  }
-  function muzzleTex() {
-    const W = 56, H = 44, c = cv(W, H), ctx = c.getContext('2d');
-    const g = ctx.createRadialGradient(W * 0.3, H / 2, 1, W * 0.3, H / 2, W * 0.7);
-    g.addColorStop(0, 'rgba(255,255,240,1)'); g.addColorStop(0.3, 'rgba(255,214,90,0.95)');
-    g.addColorStop(0.6, 'rgba(255,130,20,0.6)'); g.addColorStop(1, 'rgba(255,80,0,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.moveTo(6, H / 2);
-    ctx.lineTo(30, H / 2 - 7); ctx.lineTo(54, H / 2 - 2);
-    ctx.lineTo(54, H / 2 + 2); ctx.lineTo(30, H / 2 + 7);
-    ctx.closePath(); ctx.fill();
-    return c;
-  }
-  function smokeTex() {
-    const S = 64, c = cv(S, S), ctx = c.getContext('2d');
-    const g = ctx.createRadialGradient(S / 2, S / 2, 2, S / 2, S / 2, S / 2);
-    g.addColorStop(0, 'rgba(210,205,196,0.85)');
-    g.addColorStop(0.5, 'rgba(150,146,138,0.45)');
-    g.addColorStop(1, 'rgba(110,106,100,0)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
-    return c;
-  }
-  function scorchTex() {
-    const W = 220, H = 120, c = cv(W, H), ctx = c.getContext('2d');
-    const g = ctx.createRadialGradient(W / 2, H / 2, 4, W / 2, H / 2, W / 2);
-    g.addColorStop(0, 'rgba(24,16,10,0.85)');
-    g.addColorStop(0.55, 'rgba(38,26,14,0.55)');
-    g.addColorStop(1, 'rgba(50,36,20,0)');
-    ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(1, 0.55); ctx.translate(-W / 2, -H / 2);
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(W / 2, H / 2, W / 2, 0, TAU); ctx.fill();
-    ctx.restore();
-    for (let i = 0; i < 40; i++) {
-      const a = rnd(0, TAU), r = rnd(10, 90);
-      ctx.fillStyle = 'rgba(20,14,8,' + rnd(0.1, 0.4) + ')';
-      ctx.beginPath();
-      ctx.ellipse(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r * 0.5, rnd(4, 14), rnd(3, 8), a, 0, TAU);
-      ctx.fill();
-    }
-    for (let i = 0; i < 12; i++) {
-      const a = rnd(0, TAU), r = rnd(0, 70);
-      ctx.fillStyle = 'rgba(255,' + Math.floor(rnd(90, 170)) + ',40,' + rnd(0.3, 0.8) + ')';
-      ctx.beginPath();
-      ctx.arc(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r * 0.5, rnd(1.4, 3), 0, TAU);
-      ctx.fill();
-    }
-    return c;
-  }
-  function rubbleTex(size) {
-    const W = size === 1 ? 110 : size === 2 ? 150 : 200;
-    const H = size === 1 ? 74 : size === 2 ? 96 : 124;
-    const c = cv(W, H), ctx = c.getContext('2d');
-    const cx = W / 2, base = H - 10;
-    const g = ctx.createRadialGradient(cx, base - 6, 4, cx, base - 6, W * 0.45);
-    g.addColorStop(0, 'rgba(30,20,12,0.75)'); g.addColorStop(1, 'rgba(40,28,16,0)');
-    ctx.save(); ctx.translate(cx, base); ctx.scale(1, 0.5); ctx.translate(-cx, -base);
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(cx, base, W * 0.45, 0, TAU); ctx.fill();
-    ctx.restore();
-    const n = size * 7;
-    for (let i = 0; i < n; i++) {
-      const px = cx + rnd(-W * 0.36, W * 0.36);
-      const py = base + rnd(-6, 6);
-      const w = rnd(10, 26), h = rnd(7, 15);
-      const sg = ctx.createLinearGradient(px - w, py - h, px + w, py);
-      sg.addColorStop(0, '#a9a094'); sg.addColorStop(0.6, '#6f675c'); sg.addColorStop(1, '#3b342c');
-      ctx.fillStyle = sg;
-      ctx.beginPath();
-      ctx.moveTo(px - w / 2, py);
-      ctx.lineTo(px - w / 2 + rnd(2, 6), py - h);
-      ctx.lineTo(px + w / 2 - rnd(2, 5), py - h + rnd(-2, 3));
-      ctx.lineTo(px + w / 2, py);
-      ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = 'rgba(30,24,18,0.5)'; ctx.lineWidth = 1.2; ctx.stroke();
-      ctx.fillStyle = 'rgba(255,240,220,0.12)';
-      ctx.fillRect(px - w / 2 + 2, py - h + 1, w - 6, 2);
-    }
-    for (let i = 0; i < 5; i++) {
-      const px = cx + rnd(-W * 0.3, W * 0.3), py = base + rnd(-4, 4);
-      ctx.save(); ctx.translate(px, py); ctx.rotate(rnd(-0.5, 0.5));
-      ctx.fillStyle = '#3a2a1c';
-      ctx.fillRect(-rnd(10, 22), -3, rnd(20, 44), 5);
-      ctx.restore();
-    }
-    for (let i = 0; i < 6; i++) {
-      const px = cx + rnd(-W * 0.2, W * 0.2), py = base - rnd(6, 24);
-      ctx.fillStyle = 'rgba(120,116,110,' + rnd(0.05, 0.16) + ')';
-      ctx.beginPath(); ctx.arc(px, py, rnd(6, 16), 0, TAU); ctx.fill();
-    }
-    return c;
-  }
-
-  /* ===========================================================
-     تسجيل كل التيكستشرات
-     =========================================================== */
-  function register(scene) {
-    const add = (key, canvas) => { if (!scene.textures.exists(key)) scene.textures.addCanvas(key, canvas); };
-    const frames = { knight: {}, giant: {}, breaker: {} };
-
-    const kRun = [];
-    for (let i = 0; i < 6; i++) {
-      const ph = i / 6;
-      kRun.push(knightFrame({
-        legA: Math.sin(ph * TAU) * 0.62,
-        legB: -Math.sin(ph * TAU) * 0.62,
-        bob: Math.abs(Math.sin(ph * TAU * 2)) * -1.6,
-        sword: -0.9 + Math.sin(ph * TAU) * 0.12,
-        shieldX: Math.sin(ph * TAU) * 1.4
-      }));
-    }
-    const kAtk = [
-      knightFrame({ legA: 0.35, legB: -0.3, sword: -2.3, handY: -6, bob: -1 }),
-      knightFrame({ legA: 0.45, legB: -0.35, sword: -1.6, handY: -8, bob: -2 }),
-      knightFrame({ legA: 0.6, legB: -0.5, sword: 0.85, handY: 4, bob: 0 }),
-      knightFrame({ legA: 0.5, legB: -0.4, sword: 0.4, handY: 1, bob: 0 })
-    ];
-    const kDie = [
-      knightFrame({ legA: 0.3, legB: -0.2, tilt: 0.35, alpha: 1, sword: 0.6 }),
-      knightFrame({ legA: 0.2, legB: -0.1, tilt: 0.9, alpha: 0.95, sword: 1.1 }),
-      knightFrame({ legA: 0.1, legB: 0, tilt: 1.4, alpha: 0.85, sword: 1.5 }),
-      knightFrame({ legA: 0, legB: 0, tilt: 1.55, alpha: 0.6, sword: 1.6 }),
-      knightFrame({ legA: 0, legB: 0, tilt: 1.6, alpha: 0.25, sword: 1.6 })
-    ];
-
-    const gRun = [];
-    for (let i = 0; i < 6; i++) {
-      const ph = i / 6;
-      gRun.push(giantFrame({
-        legA: Math.sin(ph * TAU) * 0.42,
-        legB: -Math.sin(ph * TAU) * 0.42,
-        bob: Math.abs(Math.sin(ph * TAU * 2)) * -2.4,
-        armUp: Math.sin(ph * TAU) * 0.1
-      }));
-    }
-    const gAtk = [
-      giantFrame({ legA: 0.2, legB: -0.2, armUp: 0.6, bob: -2 }),
-      giantFrame({ legA: 0.25, legB: -0.25, armUp: 1.0, bob: -4 }),
-      giantFrame({ legA: 0.3, legB: -0.3, armUp: -0.25, bob: 2 }),
-      giantFrame({ legA: 0.25, legB: -0.25, armUp: -0.1, bob: 1 })
-    ];
-    const gDie = [
-      giantFrame({ tilt: -0.25, alpha: 1 }),
-      giantFrame({ tilt: -0.7, alpha: 0.95 }),
-      giantFrame({ tilt: -1.2, alpha: 0.8 }),
-      giantFrame({ tilt: -1.5, alpha: 0.55 }),
-      giantFrame({ tilt: -1.6, alpha: 0.2 })
-    ];
-
-    const bRun = [];
-    for (let i = 0; i < 6; i++) {
-      const ph = i / 6;
-      bRun.push(breakerFrame({
-        legA: Math.sin(ph * TAU) * 0.9,
-        legB: -Math.sin(ph * TAU) * 0.9,
-        bob: Math.abs(Math.sin(ph * TAU * 2)) * -1.4,
-        lift: 1 + Math.sin(ph * TAU * 2) * 0.12
-      }));
-    }
-    const bAtk = [
-      breakerFrame({ legA: 0.4, legB: -0.4, lift: 0.4 }),
-      breakerFrame({ legA: 0.2, legB: -0.2, lift: 0.1, bomb: true }),
-      breakerFrame({ legA: 0, legB: 0, lift: 0, bomb: false }),
-      breakerFrame({ legA: 0, legB: 0, lift: 0.2, bomb: false })
-    ];
-    const bDie = [
-      breakerFrame({ tilt: 0.4, alpha: 1 }),
-      breakerFrame({ tilt: 1.0, alpha: 0.9 }),
-      breakerFrame({ tilt: 1.5, alpha: 0.7 }),
-      breakerFrame({ tilt: 1.6, alpha: 0.4 }),
-      breakerFrame({ tilt: 1.6, alpha: 0.15 })
-    ];
-
-    const store = (type, mode, arr) => {
-      frames[type][mode] = [];
-      arr.forEach((canvas, i) => {
-        const key = type + '_' + mode + '_' + i;
-        add(key, canvas);
-        frames[type][mode].push(key);
-      });
-    };
-    store('knight', 'run', kRun); store('knight', 'atk', kAtk); store('knight', 'die', kDie);
-    store('giant', 'run', gRun); store('giant', 'atk', gAtk); store('giant', 'die', gDie);
-    store('breaker', 'run', bRun); store('breaker', 'atk', bAtk); store('breaker', 'die', bDie);
-
-    add('arrow', arrowTex());
-    add('cball', ballTex());
-    add('fireball', fireTex());
-    add('muzzle', muzzleTex());
-    add('smoke', smokeTex());
-    add('scorch', scorchTex());
-
-    add('turret_cannon', turretCannon());
-    add('turret_archer', archerFigure(false));
-    add('turret_archer_draw', archerFigure(true));
-    add('turret_wizard', wizardFigure());
-
-    add('rubble1', rubbleTex(1));
-    add('rubble2', rubbleTex(2));
-    add('rubble3', rubbleTex(3));
-
-    return frames;
-  }
-
-  return { register, knightFrame, giantFrame, breakerFrame };
 })();
 /* ===========================================================
    buildings.js — رسم المباني الأيزومترية بالكود
@@ -2582,6 +1645,8 @@ class WorldScene extends Phaser.Scene {
     Phase2.init(this);
     Combat.init(this);
     Juice.init(this);
+    if (typeof Spells !== 'undefined') Spells.init(this);
+    if (typeof Hero !== 'undefined') Hero.init(this);
     Screens.init(this);
 
     const loader = document.getElementById('loader');
@@ -2721,6 +1786,10 @@ class WorldScene extends Phaser.Scene {
       this.drag = null;
       this.pinching = null;
       if (BuildSystem.isPlacing()) { BuildSystem.onUp(p); return; }
+      if (typeof Spells !== 'undefined' && Spells.aiming) {
+        if (moved < 14) Spells.castAt(p.worldX, p.worldY);
+        return;
+      }
       if (moved < 14) Phase2.handleTap(p);
     };
     this.input.on('pointerup', endDrag);
@@ -2827,6 +1896,8 @@ class WorldScene extends Phaser.Scene {
     if (typeof Juice !== 'undefined') Juice.update();
     if (typeof Phase2 !== 'undefined') Phase2.tick(sdt);
     if (typeof Combat !== 'undefined') Combat.tick(sdt);
+    if (typeof Spells !== 'undefined') Spells.tick(sdt);
+    if (typeof Hero !== 'undefined') Hero.tick(sdt);
   }
 }
 /* ===========================================================
@@ -3384,6 +2455,1408 @@ const Phase2 = {
   }
 };
 /* ===========================================================
+   audio.js — المرحلة ٤: كل الأصوات بتتولد في الكود بـ Web Audio
+   مفيش أي ملفات صوت — كله مذبذبات وضجيج متفلتر
+   =========================================================== */
+const Sfx = {
+  ctx: null,
+  master: null,
+  noise: null,
+  muted: false,
+  ready: false,
+
+  init() {
+    if (this.ctx) return this.ctx;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    try {
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = 0.55;
+      this.master.connect(this.ctx.destination);
+      // مخزن ضجيج أبيض جاهز
+      const len = Math.floor(this.ctx.sampleRate * 1.2);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this.noise = buf;
+      this.ready = true;
+    } catch (e) { this.ready = false; }
+    return this.ctx;
+  },
+
+  resume() {
+    this.init();
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+  },
+
+  toggle() {
+    this.muted = !this.muted;
+    if (this.master) this.master.gain.value = this.muted ? 0 : 0.55;
+    return !this.muted;
+  },
+
+  /* ---------- أدوات ---------- */
+  now() { return this.ctx ? this.ctx.currentTime : 0; },
+
+  tone(freq, dur, opt) {
+    if (!this.ready || this.muted) return;
+    opt = opt || {};
+    const t = this.now() + (opt.delay || 0);
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = opt.type || 'sine';
+    o.frequency.setValueAtTime(freq, t);
+    if (opt.to) o.frequency.exponentialRampToValueAtTime(Math.max(20, opt.to), t + dur);
+    const vol = (opt.vol == null ? 0.3 : opt.vol);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.02, dur * 0.2));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let node = o;
+    if (opt.filter) {
+      const f = this.ctx.createBiquadFilter();
+      f.type = opt.filter;
+      f.frequency.value = opt.freq || 1200;
+      f.Q.value = opt.q || 1;
+      o.connect(f); node = f;
+    }
+    node.connect(g); g.connect(this.master);
+    o.start(t); o.stop(t + dur + 0.05);
+  },
+
+  burst(dur, opt) {
+    if (!this.ready || this.muted) return;
+    opt = opt || {};
+    const t = this.now() + (opt.delay || 0);
+    const s = this.ctx.createBufferSource();
+    s.buffer = this.noise;
+    s.playbackRate.value = opt.rate || 1;
+    const f = this.ctx.createBiquadFilter();
+    f.type = opt.filter || 'bandpass';
+    f.frequency.setValueAtTime(opt.freq || 1800, t);
+    if (opt.to) f.frequency.exponentialRampToValueAtTime(Math.max(60, opt.to), t + dur);
+    f.Q.value = opt.q || 1;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(opt.vol == null ? 0.3 : opt.vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(this.master);
+    s.start(t); s.stop(t + dur + 0.05);
+  },
+
+  /* ---------- الأصوات ---------- */
+  sword() {                       // سيف بيخبط في درع
+    this.burst(0.14, { freq: 2600, to: 900, q: 2.5, vol: 0.34, filter: 'bandpass' });
+    this.tone(420, 0.12, { type: 'triangle', to: 180, vol: 0.16 });
+    this.tone(1780, 0.09, { type: 'square', vol: 0.05, delay: 0.005 });
+  },
+
+  shield() {                      // ضربة اتصدت بالدرع
+    this.burst(0.18, { freq: 1500, to: 600, q: 1.8, vol: 0.3, filter: 'bandpass' });
+    this.tone(240, 0.16, { type: 'triangle', to: 120, vol: 0.18 });
+    this.tone(980, 0.14, { type: 'sine', vol: 0.06 });
+  },
+
+  arrow() {                       // صفير السهم
+    this.burst(0.26, { freq: 3200, to: 700, q: 6, vol: 0.16, filter: 'bandpass' });
+    this.tone(1500, 0.16, { type: 'sine', to: 500, vol: 0.05 });
+  },
+
+  arrowHit() {                    // غرز السهم
+    this.burst(0.09, { freq: 900, to: 300, q: 2, vol: 0.2 });
+  },
+
+  boom(big) {                     // دوي انفجار
+    const v = big ? 0.55 : 0.36;
+    this.burst(big ? 0.9 : 0.55, { freq: 900, to: 70, q: 0.7, vol: v, filter: 'lowpass' });
+    this.tone(big ? 90 : 130, big ? 0.75 : 0.45, { type: 'sine', to: 34, vol: big ? 0.4 : 0.25 });
+    if (big) this.tone(58, 0.9, { type: 'triangle', to: 28, vol: 0.22, delay: 0.03 });
+  },
+
+  cannon() {                      // المدفع
+    this.burst(0.34, { freq: 1400, to: 120, q: 0.8, vol: 0.4, filter: 'lowpass' });
+    this.tone(150, 0.3, { type: 'sine', to: 55, vol: 0.3 });
+  },
+
+  fire() {                        // كرة نار
+    this.burst(0.4, { freq: 700, to: 1900, q: 0.9, vol: 0.2, filter: 'bandpass' });
+    this.tone(320, 0.3, { type: 'sawtooth', to: 120, vol: 0.09 });
+  },
+
+  coin() {                        // رنين العملة
+    this.tone(1180, 0.16, { type: 'sine', vol: 0.16 });
+    this.tone(1760, 0.22, { type: 'sine', vol: 0.11, delay: 0.05 });
+  },
+
+  coinBig() {
+    [1046, 1318, 1568, 2093].forEach((f, i) => this.tone(f, 0.22, { type: 'sine', vol: 0.12, delay: i * 0.055 }));
+  },
+
+  build() {                       // بناء
+    this.burst(0.2, { freq: 500, to: 200, q: 1, vol: 0.28, filter: 'lowpass' });
+    this.tone(320, 0.2, { type: 'triangle', to: 160, vol: 0.14 });
+    this.tone(880, 0.18, { type: 'sine', vol: 0.06, delay: 0.06 });
+  },
+
+  upgrade() {
+    [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.24, { type: 'triangle', vol: 0.1, delay: i * 0.075 }));
+  },
+
+  hammer() {
+    this.burst(0.08, { freq: 2200, to: 800, q: 3, vol: 0.16 });
+    this.tone(620, 0.07, { type: 'square', to: 300, vol: 0.05 });
+  },
+
+  rally() {                       // صيحة بداية الهجوم
+    // نفخة بور (horn) + هتاف
+    [196, 294, 392].forEach((f, i) => {
+      this.tone(f, 0.55, { type: 'sawtooth', vol: 0.13, delay: i * 0.05, filter: 'lowpass', freq: 900 });
+    });
+    this.tone(196, 0.7, { type: 'sawtooth', to: 262, vol: 0.1, delay: 0.12, filter: 'lowpass', freq: 1200 });
+    this.burst(0.75, { freq: 900, to: 400, q: 0.6, vol: 0.14, filter: 'bandpass', delay: 0.06 });
+    // هتاف بعيد
+    this.burst(0.5, { freq: 700, to: 1100, q: 0.9, vol: 0.1, filter: 'bandpass', delay: 0.35 });
+  },
+
+  victory() {
+    [523, 659, 784, 1046, 1318].forEach((f, i) => this.tone(f, 0.4, { type: 'triangle', vol: 0.12, delay: i * 0.12 }));
+    this.tone(262, 0.8, { type: 'sine', vol: 0.1, delay: 0.1 });
+  },
+
+  defeat() {
+    [392, 349, 294, 196].forEach((f, i) => this.tone(f, 0.5, { type: 'triangle', vol: 0.12, delay: i * 0.16 }));
+    this.tone(98, 1.1, { type: 'sine', to: 60, vol: 0.16, delay: 0.2 });
+  },
+
+  click() { this.tone(660, 0.06, { type: 'square', vol: 0.07 }); },
+  star() { this.tone(1318, 0.18, { type: 'sine', vol: 0.1 }); },
+
+  /* ---------- المرحلة ٥ ---------- */
+  thunder() {                    // الصاعقة
+    this.burst(0.9, { freq: 4200, to: 900, q: 0.8, vol: 0.45, filter: 'lowpass' });
+    this.burst(0.4, { freq: 6000, to: 2000, q: 1.4, vol: 0.22, filter: 'highpass' });
+    this.tone(74, 0.85, { type: 'sawtooth', to: 30, vol: 0.32 });
+    this.tone(1400, 0.16, { type: 'square', to: 220, vol: 0.1 });
+  },
+
+  heal() {                       // دائرة الشفاء
+    [523, 659, 784].forEach((f, i) => this.tone(f, 0.55, { type: 'sine', vol: 0.1, delay: i * 0.07 }));
+    this.tone(1046, 0.7, { type: 'sine', vol: 0.07, delay: 0.2 });
+  },
+
+  rage() {                       // تعويذة الغضب
+    this.tone(160, 0.55, { type: 'sawtooth', to: 480, vol: 0.16 });
+    this.tone(240, 0.6, { type: 'square', to: 660, vol: 0.07, delay: 0.05 });
+    this.burst(0.5, { freq: 700, to: 2400, q: 1.1, vol: 0.1, filter: 'bandpass' });
+  },
+
+  shout() {                      // صرخة البطل
+    this.tone(220, 0.42, { type: 'sawtooth', to: 110, vol: 0.22 });
+    this.burst(0.34, { freq: 1200, to: 400, q: 0.9, vol: 0.18, filter: 'bandpass' });
+    this.tone(330, 0.3, { type: 'triangle', to: 160, vol: 0.1, delay: 0.04 });
+  },
+
+  breath() {                     // نفس التنين
+    this.burst(0.5, { freq: 500, to: 1400, q: 0.7, vol: 0.16, filter: 'bandpass' });
+  }
+};
+/* ===========================================================
+   juice.js — المرحلة ٤: الإحساس السينمائي
+   Hit-stop لحظي، اهتزاز شاشة، وأرقام ضرر طايرة
+   =========================================================== */
+const Juice = {
+  init(scene) {
+    this.scene = scene;
+    this.timeScale = 1;
+    this.stopUntil = 0;
+    this.numbers = [];
+  },
+
+  /* سرعة اللعبة: بتتقلّ لحظة الضربة الكبيرة */
+  hitStop(ms, strength) {
+    const now = performance.now();
+    if (now < this.stopUntil) return;
+    this.timeScale = strength == null ? 0.08 : strength;
+    this.stopUntil = now + (ms || 80);
+    if (this.scene) {
+      this.scene.tweens.timeScale = Math.max(0.35, this.timeScale);
+      this.scene.time.timeScale = Math.max(0.35, this.timeScale);
+    }
+  },
+
+  update() {
+    if (this.timeScale < 1 && performance.now() > this.stopUntil) {
+      this.timeScale = 1;
+      if (this.scene) {
+        this.scene.tweens.timeScale = 1;
+        this.scene.time.timeScale = 1;
+      }
+    }
+  },
+
+  shake(dur, intensity) {
+    if (this.scene) this.scene.cameras.main.shake(dur, intensity);
+  },
+
+  /* رقم ضرر بيطير لفوق */
+  damage(x, y, amount, kind) {
+    if (!this.scene) return;
+    const n = Math.max(1, Math.round(amount));
+    const style = {
+      unit:     { color: '#fff3d0', stroke: '#4a2a00', size: 19 },
+      shield:   { color: '#bfe8ff', stroke: '#123a55', size: 17 },
+      building: { color: '#ffd08a', stroke: '#5a1a00', size: 18 },
+      crit:     { color: '#ff9a6b', stroke: '#4a0d00', size: 24 },
+      coin:     { color: '#ffe36b', stroke: '#5a3a00', size: 18 },
+      heal:     { color: '#9dfd9d', stroke: '#0c3a10', size: 17 }
+    }[kind || 'unit'];
+    const txt = (kind === 'coin' || kind === 'heal' ? '+' : '-') + n;
+    const t = this.scene.add.text(
+      x + Art.rnd(-10, 10), y + Art.rnd(-8, 4), txt, {
+        fontFamily: 'system-ui, Tahoma, sans-serif',
+        fontSize: style.size + 'px',
+        color: style.color,
+        fontStyle: 'bold',
+        stroke: style.stroke,
+        strokeThickness: 4
+      }
+    ).setOrigin(0.5).setDepth(40000).setScale(0.6);
+    this.scene.tweens.add({ targets: t, scale: 1, duration: 130, ease: 'Back.easeOut' });
+    this.scene.tweens.add({
+      targets: t,
+      y: t.y - Art.rnd(34, 54),
+      x: t.x + Art.rnd(-18, 18),
+      alpha: 0,
+      duration: 760,
+      delay: 90,
+      ease: 'Cubic.easeOut',
+      onComplete: () => t.destroy()
+    });
+  },
+
+  /* كلمة كبيرة على الشاشة (زي «موجة جديدة») */
+  banner(text, color) {
+    if (!this.scene) return;
+    const cam = this.scene.cameras.main;
+    const t = this.scene.add.text(cam.width / 2, cam.height * 0.34, text, {
+      fontFamily: 'system-ui, Tahoma, sans-serif',
+      fontSize: '44px',
+      color: color || '#ffe9b0',
+      fontStyle: 'bold',
+      stroke: '#20140a',
+      strokeThickness: 7
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(45000).setScale(0.4).setAlpha(0);
+    this.scene.tweens.add({ targets: t, scale: 1, alpha: 1, duration: 260, ease: 'Back.easeOut' });
+    this.scene.tweens.add({
+      targets: t, alpha: 0, y: t.y - 40, duration: 700, delay: 850,
+      onComplete: () => t.destroy()
+    });
+  }
+};
+/* ===========================================================
+   unitart.js — المرحلة ٣: رسم الوحدات والمقذوفات والمؤثرات
+   كل الفريمات مرسومة بالكود على كانفس، والحركة بتتعمل بتبديل
+   التيكستشرز (run / atk / die) لكل وحدة.
+   =========================================================== */
+const UnitArt = (function () {
+  const cv = Art.cv, rnd = Art.rnd, alpha = Art.alpha, shade = Art.shade;
+  const TAU = Math.PI * 2;
+
+  /* ---------- أدوات ---------- */
+  function limb(ctx, x1, y1, x2, y2, w, color) {
+    ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  }
+  function joint(ctx, x, y, w, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(x, y, w, 0, TAU); ctx.fill();
+  }
+  function softShadow(ctx, cx, base, rx, ry, a) {
+    const g = ctx.createRadialGradient(cx, base, 1, cx, base, rx);
+    g.addColorStop(0, 'rgba(8,20,10,' + a + ')');
+    g.addColorStop(1, 'rgba(8,20,10,0)');
+    ctx.save(); ctx.translate(cx, base); ctx.scale(1, ry / rx); ctx.translate(-cx, -base);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, base, rx, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+
+  /* ===========================================================
+     الفارس المدرّع — knights
+     =========================================================== */
+  function knightFrame(p) {
+    const W = 72, H = 90, c = cv(W, H), ctx = c.getContext('2d');
+    const cx = W / 2 - 1, base = H - 7;
+    const bob = p.bob || 0, la = p.legA || 0, ra = p.legB || 0;
+    const sword = p.sword || -0.9;
+    const hipY = base - 31 + bob;
+
+    softShadow(ctx, cx + 2, base, 22, 8, 0.45);
+
+    ctx.save();
+    if (p.tilt) { ctx.translate(cx, base); ctx.rotate(p.tilt); ctx.translate(-cx, -base); }
+    if (p.alpha != null) ctx.globalAlpha = p.alpha;
+
+    const leg = (hx, ang, dark) => {
+      const kx = hx + Math.sin(ang) * 13, ky = hipY + Math.cos(ang) * 15;
+      const fx = kx + Math.sin(ang * 0.35) * 4, fy = ky + 15;
+      limb(ctx, hx, hipY, kx, ky, 9, dark ? '#5a646e' : '#6d7883');
+      limb(ctx, kx, ky, fx, fy, 7.5, dark ? '#4a545d' : '#5b656f');
+      joint(ctx, kx, ky, 4.6, '#8f9aa5');
+      ctx.fillStyle = dark ? '#3a2b1c' : '#4a3722';
+      ctx.beginPath();
+      ctx.moveTo(fx - 4, fy); ctx.lineTo(fx + 7, fy);
+      ctx.lineTo(fx + 6, fy + 4.5); ctx.lineTo(fx - 4.5, fy + 4.5);
+      ctx.closePath(); ctx.fill();
+    };
+    leg(cx - 5, ra, true);
+    leg(cx + 5, la, false);
+
+    const shx = cx - 13 + (p.shieldX || 0), shy = hipY - 8;
+    ctx.save();
+    ctx.translate(shx, shy); ctx.rotate(p.shieldRot || -0.12);
+    const sg = ctx.createLinearGradient(-11, -14, 11, 14);
+    sg.addColorStop(0, '#eef4f8'); sg.addColorStop(0.45, '#b9c4cd');
+    sg.addColorStop(1, '#6f7a85');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.moveTo(0, -15); ctx.quadraticCurveTo(11, -13, 11, -2);
+    ctx.quadraticCurveTo(11, 11, 0, 17);
+    ctx.quadraticCurveTo(-11, 11, -11, -2);
+    ctx.quadraticCurveTo(-11, -13, 0, -15);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#3f4952'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = 'rgba(190,52,40,0.85)';
+    ctx.fillRect(-11, -3, 22, 5);
+    ctx.fillStyle = '#f3c14a';
+    ctx.beginPath(); ctx.arc(0, -6, 4.2, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#a9750f'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-6, -10); ctx.lineTo(-1, -13); ctx.stroke();
+    ctx.restore();
+
+    const tg = ctx.createLinearGradient(cx - 11, hipY - 26, cx + 11, hipY);
+    tg.addColorStop(0, '#f0f5f9'); tg.addColorStop(0.4, '#aab6c1');
+    tg.addColorStop(0.75, '#6b7783'); tg.addColorStop(1, '#48525b');
+    ctx.fillStyle = tg;
+    ctx.beginPath();
+    ctx.moveTo(cx - 10, hipY + 2);
+    ctx.quadraticCurveTo(cx - 12, hipY - 14, cx - 9, hipY - 24);
+    ctx.lineTo(cx + 9, hipY - 24);
+    ctx.quadraticCurveTo(cx + 12, hipY - 14, cx + 10, hipY + 2);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#39424a'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = '#5a3c22'; ctx.fillRect(cx - 10, hipY - 3, 20, 4);
+    ctx.fillStyle = '#f3c14a'; ctx.fillRect(cx - 2.5, hipY - 3.5, 5, 5);
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(cx - 6, hipY - 20); ctx.quadraticCurveTo(cx - 7, hipY - 10, cx - 5, hipY - 2); ctx.stroke();
+
+    const px = cx + 9, py = hipY - 22;
+    const pg = ctx.createRadialGradient(px - 2, py - 2, 1, px, py, 9);
+    pg.addColorStop(0, '#f2f7fb'); pg.addColorStop(0.6, '#9aa6b1'); pg.addColorStop(1, '#525c66');
+    ctx.fillStyle = pg;
+    ctx.beginPath(); ctx.ellipse(px, py, 8, 7, -0.2, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#39424a'; ctx.lineWidth = 1.2; ctx.stroke();
+
+    const ex = cx + 14, ey = hipY - 10 + (p.handY || 0);
+    limb(ctx, px, py + 2, ex, ey, 6.5, '#7d8892');
+    joint(ctx, ex, ey, 4.4, '#c8a074');
+    ctx.save();
+    ctx.translate(ex, ey); ctx.rotate(sword);
+    ctx.fillStyle = '#6b4a25'; ctx.fillRect(-2.4, -2, 4.8, 11);
+    ctx.fillStyle = '#f3c14a'; ctx.fillRect(-7, -3.5, 14, 3.4);
+    const bg = ctx.createLinearGradient(-3, 0, 3, 0);
+    bg.addColorStop(0, '#ffffff'); bg.addColorStop(0.5, '#d3dde6'); bg.addColorStop(1, '#8b97a2');
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.moveTo(-3, -4); ctx.lineTo(3, -4); ctx.lineTo(2.4, -40); ctx.lineTo(0, -46); ctx.lineTo(-2.4, -40);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#4a555f'; ctx.lineWidth = 1.1; ctx.stroke();
+    ctx.restore();
+
+    const hy = hipY - 31;
+    ctx.fillStyle = '#d8b48c';
+    ctx.beginPath(); ctx.arc(cx, hy, 7.2, 0, TAU); ctx.fill();
+    const hg = ctx.createLinearGradient(cx - 8, hy - 9, cx + 8, hy + 4);
+    hg.addColorStop(0, '#f4f8fc'); hg.addColorStop(0.5, '#a9b5c0'); hg.addColorStop(1, '#5d6872');
+    ctx.fillStyle = hg;
+    ctx.beginPath();
+    ctx.arc(cx, hy - 1, 8.4, Math.PI, 0);
+    ctx.lineTo(cx + 8.4, hy + 4);
+    ctx.lineTo(cx - 8.4, hy + 4);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#3a444c'; ctx.lineWidth = 1.3; ctx.stroke();
+    ctx.fillStyle = '#1b2126';
+    ctx.fillRect(cx - 6.4, hy + 0.5, 12.8, 2.6);
+    ctx.fillStyle = '#c8402f';
+    ctx.beginPath();
+    ctx.moveTo(cx - 1, hy - 9);
+    ctx.quadraticCurveTo(cx - 10, hy - 18, cx - 13, hy - 12);
+    ctx.quadraticCurveTo(cx - 8, hy - 9, cx - 1, hy - 7);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#8e2318';
+    ctx.beginPath(); ctx.moveTo(cx - 1, hy - 8); ctx.quadraticCurveTo(cx - 8, hy - 15, cx - 12, hy - 11);
+    ctx.quadraticCurveTo(cx - 7, hy - 9, cx - 1, hy - 7); ctx.closePath(); ctx.fill();
+
+    ctx.restore();
+    return c;
+  }
+
+  /* ===========================================================
+     العملاق — giants
+     =========================================================== */
+  function giantFrame(p) {
+    const W = 104, H = 126, c = cv(W, H), ctx = c.getContext('2d');
+    const cx = W / 2, base = H - 8;
+    const bob = p.bob || 0, la = p.legA || 0, ra = p.legB || 0;
+    const hipY = base - 42 + bob;
+
+    softShadow(ctx, cx, base, 34, 12, 0.5);
+
+    ctx.save();
+    if (p.tilt) { ctx.translate(cx, base); ctx.rotate(p.tilt); ctx.translate(-cx, -base); }
+    if (p.alpha != null) ctx.globalAlpha = p.alpha;
+
+    const skin = ctx.createLinearGradient(cx - 26, hipY - 50, cx + 26, hipY + 10);
+    skin.addColorStop(0, '#e6bd91'); skin.addColorStop(0.45, '#c2926a'); skin.addColorStop(1, '#8a6242');
+    const skinDark = '#7d5738';
+
+    const leg = (hx, ang) => {
+      const kx = hx + Math.sin(ang) * 15, ky = hipY + Math.cos(ang) * 20;
+      const fx = kx + Math.sin(ang * 0.3) * 5, fy = ky + 20;
+      limb(ctx, hx, hipY, kx, ky, 20, '#b98a62');
+      limb(ctx, kx, ky, fx, fy, 16, '#a87a55');
+      ctx.fillStyle = '#4c3520';
+      ctx.beginPath();
+      ctx.moveTo(fx - 10, fy); ctx.lineTo(fx + 12, fy);
+      ctx.lineTo(fx + 11, fy + 8); ctx.lineTo(fx - 11, fy + 8);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fillRect(fx - 10, fy, 21, 2.5);
+    };
+    leg(cx - 12, ra); leg(cx + 12, la);
+
+    ctx.fillStyle = '#6b4a25';
+    ctx.beginPath();
+    ctx.moveTo(cx - 26, hipY + 4); ctx.lineTo(cx + 26, hipY + 4);
+    ctx.lineTo(cx + 22, hipY + 22); ctx.lineTo(cx - 22, hipY + 22);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#3f2a14'; ctx.lineWidth = 1.6;
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath(); ctx.moveTo(cx + i * 10, hipY + 6); ctx.lineTo(cx + i * 9, hipY + 21); ctx.stroke();
+    }
+    ctx.fillStyle = '#f3c14a';
+    for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.arc(cx + i * 10, hipY + 8, 1.6, 0, TAU); ctx.fill(); }
+
+    ctx.fillStyle = skin;
+    ctx.beginPath();
+    ctx.moveTo(cx - 24, hipY + 6);
+    ctx.quadraticCurveTo(cx - 32, hipY - 26, cx - 20, hipY - 46);
+    ctx.quadraticCurveTo(cx, hipY - 56, cx + 20, hipY - 46);
+    ctx.quadraticCurveTo(cx + 32, hipY - 26, cx + 24, hipY + 6);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(120,80,50,0.35)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(cx, hipY - 40); ctx.lineTo(cx, hipY + 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx - 11, hipY - 22, 9, 6, 0.2, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx + 11, hipY - 22, 9, 6, -0.2, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,235,210,0.3)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(cx - 16, hipY - 38); ctx.quadraticCurveTo(cx - 22, hipY - 20, cx - 18, hipY - 4); ctx.stroke();
+
+    const armUp = p.armUp || 0;
+    const arm = (side, ang) => {
+      const sx = cx + side * 22, sy = hipY - 40;
+      const ex = sx + side * Math.cos(ang) * 24, ey = sy + Math.sin(ang) * 26;
+      limb(ctx, sx, sy, ex, ey, 15, '#c2926a');
+      joint(ctx, sx, sy, 10, skin);
+      ctx.fillStyle = '#b98a62';
+      ctx.beginPath(); ctx.arc(ex, ey, 9.5, 0, TAU); ctx.fill();
+      ctx.strokeStyle = skinDark; ctx.lineWidth = 1.5; ctx.stroke();
+      return [ex, ey];
+    };
+    arm(-1, 1.35 + armUp * 1.2);
+    const a2 = arm(1, 1.35 + armUp * 1.2);
+    if (p.club !== false) {
+      ctx.save();
+      ctx.translate(a2[0], a2[1]);
+      ctx.rotate(1.15 - armUp * 1.1);
+      ctx.fillStyle = '#5b3a1f';
+      ctx.fillRect(-3.5, -6, 7, 44);
+      const cg = ctx.createLinearGradient(-12, -30, 12, 6);
+      cg.addColorStop(0, '#9c6a3c'); cg.addColorStop(1, '#4e3018');
+      ctx.fillStyle = cg;
+      ctx.beginPath(); ctx.ellipse(0, -22, 13, 17, 0.15, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#3a2410'; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,220,180,0.25)';
+      ctx.beginPath(); ctx.ellipse(-4, -28, 5, 7, 0.2, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#cfd6dd';
+      [[-8, -14], [7, -18], [0, -34]].forEach(([sx2, sy2]) => {
+        ctx.beginPath(); ctx.arc(sx2, sy2, 1.8, 0, TAU); ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    const hy = hipY - 60;
+    ctx.fillStyle = skin;
+    ctx.beginPath(); ctx.arc(cx, hy, 14, 0, TAU); ctx.fill();
+    ctx.strokeStyle = skinDark; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#4a3524';
+    ctx.beginPath();
+    ctx.moveTo(cx - 12, hy + 2); ctx.quadraticCurveTo(cx, hy + 22, cx + 12, hy + 2);
+    ctx.quadraticCurveTo(cx, hy + 12, cx - 12, hy + 2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#2a1d12';
+    ctx.beginPath(); ctx.arc(cx - 5, hy - 3, 2.2, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 5, hy - 3, 2.2, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(cx - 9, hy - 8); ctx.lineTo(cx - 2, hy - 5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx + 9, hy - 8); ctx.lineTo(cx + 2, hy - 5); ctx.stroke();
+    ctx.fillStyle = '#6b4a25';
+    ctx.fillRect(cx - 14, hy - 12, 28, 4);
+    ctx.fillStyle = '#f3c14a'; ctx.beginPath(); ctx.arc(cx, hy - 10, 2.4, 0, TAU); ctx.fill();
+
+    ctx.restore();
+    return c;
+  }
+
+  /* ===========================================================
+     مفجّر الأسوار — wall breakers
+     =========================================================== */
+  function breakerFrame(p) {
+    const W = 58, H = 74, c = cv(W, H), ctx = c.getContext('2d');
+    const cx = W / 2, base = H - 6;
+    const bob = p.bob || 0, la = p.legA || 0, ra = p.legB || 0;
+    const hipY = base - 20 + bob;
+
+    softShadow(ctx, cx, base, 16, 6, 0.45);
+
+    ctx.save();
+    if (p.tilt) { ctx.translate(cx, base); ctx.rotate(p.tilt); ctx.translate(-cx, -base); }
+    if (p.alpha != null) ctx.globalAlpha = p.alpha;
+
+    const green = ctx.createLinearGradient(cx - 10, hipY - 16, cx + 10, hipY + 6);
+    green.addColorStop(0, '#a8d472'); green.addColorStop(0.5, '#74ad46'); green.addColorStop(1, '#43712a');
+
+    const leg = (hx, ang) => {
+      const kx = hx + Math.sin(ang) * 8, ky = hipY + Math.cos(ang) * 8;
+      const fx = kx + Math.sin(ang * 0.4) * 3, fy = ky + 10;
+      limb(ctx, hx, hipY, kx, ky, 6, '#5d9138');
+      limb(ctx, kx, ky, fx, fy, 5, '#4e7c2e');
+      ctx.fillStyle = '#4a3520';
+      ctx.beginPath(); ctx.ellipse(fx, fy + 1, 4.4, 2.6, 0, 0, TAU); ctx.fill();
+    };
+    leg(cx - 4, ra); leg(cx + 4, la);
+
+    ctx.fillStyle = green;
+    ctx.beginPath();
+    ctx.moveTo(cx - 8, hipY + 4);
+    ctx.quadraticCurveTo(cx - 11, hipY - 10, cx - 7, hipY - 16);
+    ctx.lineTo(cx + 7, hipY - 16);
+    ctx.quadraticCurveTo(cx + 11, hipY - 10, cx + 8, hipY + 4);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#3a5c22'; ctx.lineWidth = 1.3; ctx.stroke();
+    ctx.fillStyle = '#7a4f28';
+    ctx.fillRect(cx - 8, hipY - 8, 16, 5);
+    ctx.fillStyle = '#c8a074';
+    ctx.fillRect(cx - 2, hipY - 8, 4, 5);
+
+    const lift = p.lift == null ? 1 : p.lift;
+    const hx2 = cx + 2, hy2 = hipY - 16 - lift * 12;
+    limb(ctx, cx - 7, hipY - 13, cx - 11, hipY - 6, 4.6, '#74ad46');
+    limb(ctx, cx + 7, hipY - 13, hx2 + 6, hy2 + 4, 4.6, '#74ad46');
+    limb(ctx, cx - 6, hipY - 14, hx2 - 8, hy2 + 4, 4.6, '#74ad46');
+
+    const hy = hipY - 24;
+    ctx.fillStyle = green;
+    ctx.beginPath(); ctx.arc(cx, hy, 7.5, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#3d6b24';
+    ctx.beginPath(); ctx.arc(cx, hy - 1, 8.4, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
+    ctx.fillStyle = '#ffe14a';
+    ctx.beginPath(); ctx.arc(cx - 3, hy + 1, 1.9, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 3, hy + 1, 1.9, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#22180c';
+    ctx.beginPath(); ctx.arc(cx - 3, hy + 1, 0.9, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 3, hy + 1, 0.9, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#fff8e0';
+    ctx.beginPath(); ctx.moveTo(cx - 3, hy + 4); ctx.lineTo(cx - 1, hy + 7); ctx.lineTo(cx + 1, hy + 4); ctx.closePath(); ctx.fill();
+
+    if (p.bomb !== false) {
+      const bx = hx2, by = hy2;
+      const bg = ctx.createRadialGradient(bx - 3, by - 4, 1, bx, by, 9);
+      bg.addColorStop(0, '#5a5a62'); bg.addColorStop(0.6, '#2a2a30'); bg.addColorStop(1, '#101014');
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.arc(bx, by, 8.5, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(bx - 2, by - 2, 5, Math.PI * 0.8, Math.PI * 1.6); ctx.stroke();
+      ctx.strokeStyle = '#b08040'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(bx + 3, by - 7);
+      ctx.quadraticCurveTo(bx + 9, by - 13, bx + 6, by - 17); ctx.stroke();
+      const fg = ctx.createRadialGradient(bx + 6, by - 17, 0, bx + 6, by - 17, 5);
+      fg.addColorStop(0, 'rgba(255,255,220,1)'); fg.addColorStop(0.4, 'rgba(255,170,40,0.9)');
+      fg.addColorStop(1, 'rgba(255,120,0,0)');
+      ctx.fillStyle = fg;
+      ctx.beginPath(); ctx.arc(bx + 6, by - 17, 5, 0, TAU); ctx.fill();
+    }
+
+    ctx.restore();
+    return c;
+  }
+
+  /* ===========================================================
+     أشكال صغيرة: مدفع، رامي، ساحر
+     =========================================================== */
+  function turretCannon() {
+    const W = 150, H = 52, c = cv(W, H), ctx = c.getContext('2d');
+    const cy = H / 2;
+    const g = ctx.createLinearGradient(0, cy - 17, 0, cy + 17);
+    g.addColorStop(0, '#98a3ad'); g.addColorStop(0.3, '#5c6670');
+    g.addColorStop(0.7, '#333a42'); g.addColorStop(1, '#151a1f');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(8, cy - 14); ctx.lineTo(126, cy - 12);
+    ctx.lineTo(126, cy + 12); ctx.lineTo(8, cy + 16);
+    ctx.closePath(); ctx.fill();
+    [0.2, 0.55, 0.88].forEach(t => {
+      const x = 8 + (118 * t);
+      ctx.fillStyle = '#3d4750';
+      ctx.fillRect(x - 6, cy - 16, 12, 32);
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(x - 6, cy - 16, 12, 3.5);
+    });
+    ctx.fillStyle = '#0d1116';
+    ctx.beginPath(); ctx.ellipse(128, cy, 8, 12.5, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#39424b';
+    ctx.beginPath(); ctx.ellipse(126, cy - 1.5, 6, 9.5, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.32)'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(14, cy - 11); ctx.lineTo(120, cy - 9.5); ctx.stroke();
+    ctx.fillStyle = '#4a3520';
+    ctx.beginPath(); ctx.arc(10, cy, 11, 0, TAU); ctx.fill();
+    return c;
+  }
+
+  function archerFigure(draw) {
+    const W = 46, H = 60, c = cv(W, H), ctx = c.getContext('2d');
+    const cx = W / 2 - 2, base = H - 4;
+    limb(ctx, cx - 3, base - 16, cx - 5, base, 4.4, '#5b7d4a');
+    limb(ctx, cx + 3, base - 16, cx + 5, base, 4.4, '#4e6f3e');
+    const g = ctx.createLinearGradient(cx - 8, base - 34, cx + 8, base - 12);
+    g.addColorStop(0, '#8fbf62'); g.addColorStop(1, '#3f6a2c');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(cx - 7, base - 13); ctx.lineTo(cx + 7, base - 13);
+    ctx.lineTo(cx + 6, base - 32); ctx.lineTo(cx - 6, base - 32); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#8a5a32'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(cx + 9, base - 26, 12, -1.25, 1.25); ctx.stroke();
+    ctx.strokeStyle = 'rgba(240,240,225,0.85)'; ctx.lineWidth = 1.1;
+    const pull = draw ? 5 : 0;
+    ctx.beginPath();
+    ctx.moveTo(cx + 12.5, base - 37); ctx.lineTo(cx + 5 - pull, base - 26); ctx.lineTo(cx + 12.5, base - 15);
+    ctx.stroke();
+    if (draw) {
+      ctx.strokeStyle = '#c9a06a'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(cx + 4, base - 26); ctx.lineTo(cx + 20, base - 26); ctx.stroke();
+      ctx.fillStyle = '#dfe7ee';
+      ctx.beginPath(); ctx.moveTo(cx + 22, base - 26); ctx.lineTo(cx + 17, base - 28.5);
+      ctx.lineTo(cx + 17, base - 23.5); ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#e8bb8f';
+    ctx.beginPath(); ctx.arc(cx, base - 37, 6, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#4e7c34';
+    ctx.beginPath(); ctx.arc(cx, base - 38, 6.8, Math.PI * 0.98, Math.PI * 2.02); ctx.fill();
+    ctx.fillStyle = '#c8402f';
+    ctx.beginPath(); ctx.moveTo(cx + 1, base - 44); ctx.quadraticCurveTo(cx - 9, base - 50, cx - 11, base - 44);
+    ctx.quadraticCurveTo(cx - 6, base - 43, cx + 1, base - 42); ctx.closePath(); ctx.fill();
+    return c;
+  }
+
+  function wizardFigure() {
+    const W = 50, H = 64, c = cv(W, H), ctx = c.getContext('2d');
+    const cx = W / 2 - 1, base = H - 4;
+    const g = ctx.createLinearGradient(cx - 11, base - 40, cx + 11, base);
+    g.addColorStop(0, '#7a5cc4'); g.addColorStop(0.55, '#4b3389'); g.addColorStop(1, '#2b1d52');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(cx - 12, base); ctx.lineTo(cx + 12, base);
+    ctx.lineTo(cx + 8, base - 34); ctx.lineTo(cx - 8, base - 34);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#f3c14a';
+    ctx.fillRect(cx - 10, base - 24, 20, 3);
+    limb(ctx, cx - 7, base - 30, cx - 12, base - 20, 4.6, '#4b3389');
+    limb(ctx, cx + 7, base - 30, cx + 13, base - 22, 4.6, '#4b3389');
+    ctx.fillStyle = '#e8bb8f';
+    ctx.beginPath(); ctx.arc(cx, base - 39, 6.2, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#efe6ff';
+    ctx.beginPath();
+    ctx.moveTo(cx - 11, base - 42); ctx.lineTo(cx + 11, base - 42);
+    ctx.lineTo(cx + 2, base - 60); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#6b4fa8';
+    ctx.beginPath();
+    ctx.moveTo(cx - 11, base - 42); ctx.lineTo(cx + 11, base - 42);
+    ctx.lineTo(cx + 9, base - 45); ctx.lineTo(cx - 9, base - 45); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#6b4a25'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(cx + 14, base - 4); ctx.lineTo(cx + 16, base - 34); ctx.stroke();
+    const og = ctx.createRadialGradient(cx + 16, base - 36, 0, cx + 16, base - 36, 7);
+    og.addColorStop(0, 'rgba(255,240,255,1)'); og.addColorStop(0.35, 'rgba(180,120,255,0.9)');
+    og.addColorStop(1, 'rgba(120,60,220,0)');
+    ctx.fillStyle = og;
+    ctx.beginPath(); ctx.arc(cx + 16, base - 36, 7, 0, TAU); ctx.fill();
+    return c;
+  }
+
+  /* ===========================================================
+     مقذوفات ومؤثرات
+     =========================================================== */
+  function arrowTex() {
+    const W = 40, H = 12, c = cv(W, H), ctx = c.getContext('2d');
+    const cy = H / 2;
+    ctx.fillStyle = '#a97c48'; ctx.fillRect(4, cy - 1, 26, 2);
+    ctx.fillStyle = '#dfe7ee';
+    ctx.beginPath(); ctx.moveTo(38, cy); ctx.lineTo(28, cy - 4); ctx.lineTo(28, cy + 4); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#c8402f';
+    ctx.beginPath(); ctx.moveTo(2, cy - 5); ctx.lineTo(10, cy - 1); ctx.lineTo(10, cy + 1); ctx.lineTo(2, cy + 5); ctx.closePath(); ctx.fill();
+    return c;
+  }
+  function ballTex() {
+    const S = 22, c = cv(S, S), ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(S * 0.35, S * 0.32, 1, S / 2, S / 2, S / 2);
+    g.addColorStop(0, '#8d949c'); g.addColorStop(0.5, '#3a4046'); g.addColorStop(1, '#0d1013');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(S / 2, S / 2, S / 2 - 1, 0, TAU); ctx.fill();
+    return c;
+  }
+  function fireTex() {
+    const S = 34, c = cv(S, S), ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(S / 2, S / 2, 1, S / 2, S / 2, S / 2);
+    g.addColorStop(0, 'rgba(255,255,245,1)'); g.addColorStop(0.25, 'rgba(255,230,130,1)');
+    g.addColorStop(0.55, 'rgba(255,140,30,0.92)'); g.addColorStop(1, 'rgba(200,50,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
+    ctx.strokeStyle = 'rgba(255,190,80,0.6)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 5; i++) {
+      const a = rnd(0, TAU);
+      ctx.beginPath();
+      ctx.moveTo(S / 2 + Math.cos(a) * 6, S / 2 + Math.sin(a) * 6);
+      ctx.lineTo(S / 2 + Math.cos(a) * 14, S / 2 + Math.sin(a) * 14);
+      ctx.stroke();
+    }
+    return c;
+  }
+  function muzzleTex() {
+    const W = 56, H = 44, c = cv(W, H), ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(W * 0.3, H / 2, 1, W * 0.3, H / 2, W * 0.7);
+    g.addColorStop(0, 'rgba(255,255,240,1)'); g.addColorStop(0.3, 'rgba(255,214,90,0.95)');
+    g.addColorStop(0.6, 'rgba(255,130,20,0.6)'); g.addColorStop(1, 'rgba(255,80,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(6, H / 2);
+    ctx.lineTo(30, H / 2 - 7); ctx.lineTo(54, H / 2 - 2);
+    ctx.lineTo(54, H / 2 + 2); ctx.lineTo(30, H / 2 + 7);
+    ctx.closePath(); ctx.fill();
+    return c;
+  }
+  function smokeTex() {
+    const S = 64, c = cv(S, S), ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(S / 2, S / 2, 2, S / 2, S / 2, S / 2);
+    g.addColorStop(0, 'rgba(210,205,196,0.85)');
+    g.addColorStop(0.5, 'rgba(150,146,138,0.45)');
+    g.addColorStop(1, 'rgba(110,106,100,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
+    return c;
+  }
+  function scorchTex() {
+    const W = 220, H = 120, c = cv(W, H), ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(W / 2, H / 2, 4, W / 2, H / 2, W / 2);
+    g.addColorStop(0, 'rgba(24,16,10,0.85)');
+    g.addColorStop(0.55, 'rgba(38,26,14,0.55)');
+    g.addColorStop(1, 'rgba(50,36,20,0)');
+    ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(1, 0.55); ctx.translate(-W / 2, -H / 2);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(W / 2, H / 2, W / 2, 0, TAU); ctx.fill();
+    ctx.restore();
+    for (let i = 0; i < 40; i++) {
+      const a = rnd(0, TAU), r = rnd(10, 90);
+      ctx.fillStyle = 'rgba(20,14,8,' + rnd(0.1, 0.4) + ')';
+      ctx.beginPath();
+      ctx.ellipse(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r * 0.5, rnd(4, 14), rnd(3, 8), a, 0, TAU);
+      ctx.fill();
+    }
+    for (let i = 0; i < 12; i++) {
+      const a = rnd(0, TAU), r = rnd(0, 70);
+      ctx.fillStyle = 'rgba(255,' + Math.floor(rnd(90, 170)) + ',40,' + rnd(0.3, 0.8) + ')';
+      ctx.beginPath();
+      ctx.arc(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r * 0.5, rnd(1.4, 3), 0, TAU);
+      ctx.fill();
+    }
+    return c;
+  }
+  function rubbleTex(size) {
+    const W = size === 1 ? 110 : size === 2 ? 150 : 200;
+    const H = size === 1 ? 74 : size === 2 ? 96 : 124;
+    const c = cv(W, H), ctx = c.getContext('2d');
+    const cx = W / 2, base = H - 10;
+    const g = ctx.createRadialGradient(cx, base - 6, 4, cx, base - 6, W * 0.45);
+    g.addColorStop(0, 'rgba(30,20,12,0.75)'); g.addColorStop(1, 'rgba(40,28,16,0)');
+    ctx.save(); ctx.translate(cx, base); ctx.scale(1, 0.5); ctx.translate(-cx, -base);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, base, W * 0.45, 0, TAU); ctx.fill();
+    ctx.restore();
+    const n = size * 7;
+    for (let i = 0; i < n; i++) {
+      const px = cx + rnd(-W * 0.36, W * 0.36);
+      const py = base + rnd(-6, 6);
+      const w = rnd(10, 26), h = rnd(7, 15);
+      const sg = ctx.createLinearGradient(px - w, py - h, px + w, py);
+      sg.addColorStop(0, '#a9a094'); sg.addColorStop(0.6, '#6f675c'); sg.addColorStop(1, '#3b342c');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.moveTo(px - w / 2, py);
+      ctx.lineTo(px - w / 2 + rnd(2, 6), py - h);
+      ctx.lineTo(px + w / 2 - rnd(2, 5), py - h + rnd(-2, 3));
+      ctx.lineTo(px + w / 2, py);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(30,24,18,0.5)'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,240,220,0.12)';
+      ctx.fillRect(px - w / 2 + 2, py - h + 1, w - 6, 2);
+    }
+    for (let i = 0; i < 5; i++) {
+      const px = cx + rnd(-W * 0.3, W * 0.3), py = base + rnd(-4, 4);
+      ctx.save(); ctx.translate(px, py); ctx.rotate(rnd(-0.5, 0.5));
+      ctx.fillStyle = '#3a2a1c';
+      ctx.fillRect(-rnd(10, 22), -3, rnd(20, 44), 5);
+      ctx.restore();
+    }
+    for (let i = 0; i < 6; i++) {
+      const px = cx + rnd(-W * 0.2, W * 0.2), py = base - rnd(6, 24);
+      ctx.fillStyle = 'rgba(120,116,110,' + rnd(0.05, 0.16) + ')';
+      ctx.beginPath(); ctx.arc(px, py, rnd(6, 16), 0, TAU); ctx.fill();
+    }
+    return c;
+  }
+
+  /* ===========================================================
+     تسجيل كل التيكستشرات
+     =========================================================== */
+  function register(scene) {
+    const add = (key, canvas) => { if (!scene.textures.exists(key)) scene.textures.addCanvas(key, canvas); };
+    const frames = { knight: {}, giant: {}, breaker: {} };
+
+    const kRun = [];
+    for (let i = 0; i < 6; i++) {
+      const ph = i / 6;
+      kRun.push(knightFrame({
+        legA: Math.sin(ph * TAU) * 0.62,
+        legB: -Math.sin(ph * TAU) * 0.62,
+        bob: Math.abs(Math.sin(ph * TAU * 2)) * -1.6,
+        sword: -0.9 + Math.sin(ph * TAU) * 0.12,
+        shieldX: Math.sin(ph * TAU) * 1.4
+      }));
+    }
+    const kAtk = [
+      knightFrame({ legA: 0.35, legB: -0.3, sword: -2.3, handY: -6, bob: -1 }),
+      knightFrame({ legA: 0.45, legB: -0.35, sword: -1.6, handY: -8, bob: -2 }),
+      knightFrame({ legA: 0.6, legB: -0.5, sword: 0.85, handY: 4, bob: 0 }),
+      knightFrame({ legA: 0.5, legB: -0.4, sword: 0.4, handY: 1, bob: 0 })
+    ];
+    const kDie = [
+      knightFrame({ legA: 0.3, legB: -0.2, tilt: 0.35, alpha: 1, sword: 0.6 }),
+      knightFrame({ legA: 0.2, legB: -0.1, tilt: 0.9, alpha: 0.95, sword: 1.1 }),
+      knightFrame({ legA: 0.1, legB: 0, tilt: 1.4, alpha: 0.85, sword: 1.5 }),
+      knightFrame({ legA: 0, legB: 0, tilt: 1.55, alpha: 0.6, sword: 1.6 }),
+      knightFrame({ legA: 0, legB: 0, tilt: 1.6, alpha: 0.25, sword: 1.6 })
+    ];
+
+    const gRun = [];
+    for (let i = 0; i < 6; i++) {
+      const ph = i / 6;
+      gRun.push(giantFrame({
+        legA: Math.sin(ph * TAU) * 0.42,
+        legB: -Math.sin(ph * TAU) * 0.42,
+        bob: Math.abs(Math.sin(ph * TAU * 2)) * -2.4,
+        armUp: Math.sin(ph * TAU) * 0.1
+      }));
+    }
+    const gAtk = [
+      giantFrame({ legA: 0.2, legB: -0.2, armUp: 0.6, bob: -2 }),
+      giantFrame({ legA: 0.25, legB: -0.25, armUp: 1.0, bob: -4 }),
+      giantFrame({ legA: 0.3, legB: -0.3, armUp: -0.25, bob: 2 }),
+      giantFrame({ legA: 0.25, legB: -0.25, armUp: -0.1, bob: 1 })
+    ];
+    const gDie = [
+      giantFrame({ tilt: -0.25, alpha: 1 }),
+      giantFrame({ tilt: -0.7, alpha: 0.95 }),
+      giantFrame({ tilt: -1.2, alpha: 0.8 }),
+      giantFrame({ tilt: -1.5, alpha: 0.55 }),
+      giantFrame({ tilt: -1.6, alpha: 0.2 })
+    ];
+
+    const bRun = [];
+    for (let i = 0; i < 6; i++) {
+      const ph = i / 6;
+      bRun.push(breakerFrame({
+        legA: Math.sin(ph * TAU) * 0.9,
+        legB: -Math.sin(ph * TAU) * 0.9,
+        bob: Math.abs(Math.sin(ph * TAU * 2)) * -1.4,
+        lift: 1 + Math.sin(ph * TAU * 2) * 0.12
+      }));
+    }
+    const bAtk = [
+      breakerFrame({ legA: 0.4, legB: -0.4, lift: 0.4 }),
+      breakerFrame({ legA: 0.2, legB: -0.2, lift: 0.1, bomb: true }),
+      breakerFrame({ legA: 0, legB: 0, lift: 0, bomb: false }),
+      breakerFrame({ legA: 0, legB: 0, lift: 0.2, bomb: false })
+    ];
+    const bDie = [
+      breakerFrame({ tilt: 0.4, alpha: 1 }),
+      breakerFrame({ tilt: 1.0, alpha: 0.9 }),
+      breakerFrame({ tilt: 1.5, alpha: 0.7 }),
+      breakerFrame({ tilt: 1.6, alpha: 0.4 }),
+      breakerFrame({ tilt: 1.6, alpha: 0.15 })
+    ];
+
+    const store = (type, mode, arr) => {
+      frames[type][mode] = [];
+      arr.forEach((canvas, i) => {
+        const key = type + '_' + mode + '_' + i;
+        add(key, canvas);
+        frames[type][mode].push(key);
+      });
+    };
+    store('knight', 'run', kRun); store('knight', 'atk', kAtk); store('knight', 'die', kDie);
+    store('giant', 'run', gRun); store('giant', 'atk', gAtk); store('giant', 'die', gDie);
+    store('breaker', 'run', bRun); store('breaker', 'atk', bAtk); store('breaker', 'die', bDie);
+
+    add('arrow', arrowTex());
+    add('cball', ballTex());
+    add('fireball', fireTex());
+    add('muzzle', muzzleTex());
+    add('smoke', smokeTex());
+    add('scorch', scorchTex());
+
+    add('turret_cannon', turretCannon());
+    add('turret_archer', archerFigure(false));
+    add('turret_archer_draw', archerFigure(true));
+    add('turret_wizard', wizardFigure());
+
+    add('rubble1', rubbleTex(1));
+    add('rubble2', rubbleTex(2));
+    add('rubble3', rubbleTex(3));
+
+    return frames;
+  }
+
+  return { register, knightFrame, giantFrame, breakerFrame };
+})();
+/* ===========================================================
+   unitart5.js — المرحلة ٥: رسم البطل (الملك البربري) والتنين الطائر
+   كل الفريمات مرسومة بالكود على كانفس زي باقي الوحدات.
+   =========================================================== */
+const UnitArt5 = (function () {
+  const cv = Art.cv, rnd = Art.rnd;
+  const TAU = Math.PI * 2;
+
+  function limb(ctx, x1, y1, x2, y2, w, color) {
+    ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  }
+  function joint(ctx, x, y, w, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(x, y, w, 0, TAU); ctx.fill();
+  }
+  function softShadow(ctx, cx, base, rx, ry, a) {
+    const g = ctx.createRadialGradient(cx, base, 1, cx, base, rx);
+    g.addColorStop(0, 'rgba(8,20,10,' + a + ')');
+    g.addColorStop(1, 'rgba(8,20,10,0)');
+    ctx.save(); ctx.translate(cx, base); ctx.scale(1, ry / rx); ctx.translate(-cx, -base);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, base, rx, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+
+  /* ===========================================================
+     الملك البربري — بطل القرية
+     =========================================================== */
+  function heroFrame(p) {
+    const W = 150, H = 196, c = cv(W, H), ctx = c.getContext('2d');
+    const cx = W / 2, base = H - 12;
+    const bob = p.bob || 0;
+    const la = p.legA || 0, lb = p.legB || 0;
+    const armA = p.armA == null ? 0.35 : p.armA;      // ذراع الشمال (المطرقة)
+    const armB = p.armB == null ? -0.25 : p.armB;
+    const hipY = base - 62 + bob;
+
+    const skin = '#c98b5e', skinDark = '#a86f47', skinLight = '#e0a273';
+    const fur = '#5a4130', furLight = '#7a5b41';
+    const steel = '#9aa7b4', steelDark = '#5d6b78', gold = '#f2c249';
+
+    softShadow(ctx, cx + 2, base, 44, 14, 0.5);
+
+    ctx.save();
+    if (p.tilt) { ctx.translate(cx, base); ctx.rotate(p.tilt); ctx.translate(-cx, -base); }
+    if (p.alpha != null) ctx.globalAlpha = p.alpha;
+
+    /* عباءة حمرا ورا */
+    const capeSway = (p.cape || 0) * 6;
+    const cg = ctx.createLinearGradient(cx - 40, hipY - 40, cx + 40, base);
+    cg.addColorStop(0, '#9e2b22'); cg.addColorStop(0.55, '#7d1f18'); cg.addColorStop(1, '#4e120e');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.moveTo(cx - 26, hipY - 44);
+    ctx.quadraticCurveTo(cx - 46 - capeSway, hipY + 10, cx - 34 - capeSway, base - 6);
+    ctx.lineTo(cx + 34 + capeSway, base - 6);
+    ctx.quadraticCurveTo(cx + 46 + capeSway, hipY + 10, cx + 26, hipY - 44);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(40,8,6,0.55)'; ctx.lineWidth = 2; ctx.stroke();
+    // فرو على أطراف العباءة
+    ctx.fillStyle = fur;
+    ctx.beginPath();
+    ctx.moveTo(cx - 34 - capeSway, base - 6);
+    ctx.quadraticCurveTo(cx, base + 4, cx + 34 + capeSway, base - 6);
+    ctx.quadraticCurveTo(cx, base - 2, cx - 34 - capeSway, base - 6);
+    ctx.fill();
+
+    /* رجلين */
+    const leg = (hx, ang, dark) => {
+      const kx = hx + Math.sin(ang) * 17, ky = hipY + Math.cos(ang) * 22;
+      const fx = kx + Math.sin(ang * 0.3) * 5, fy = ky + 24;
+      limb(ctx, hx, hipY, kx, ky, 17, dark ? skinDark : skin);
+      limb(ctx, kx, ky, fx, fy, 14, dark ? skinDark : skin);
+      joint(ctx, kx, ky, 8, dark ? skinDark : skinLight);
+      // جزمة فرو
+      ctx.fillStyle = dark ? '#3f2c1e' : fur;
+      ctx.beginPath();
+      ctx.moveTo(fx - 11, fy - 3); ctx.lineTo(fx + 12, fy - 3);
+      ctx.lineTo(fx + 13, fy + 10); ctx.lineTo(fx - 12, fy + 10);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = furLight;
+      ctx.fillRect(fx - 12, fy - 6, 25, 6);
+    };
+    leg(cx - 11, lb, true);
+    leg(cx + 11, la, false);
+
+    /* جسم */
+    const bg = ctx.createLinearGradient(cx - 30, hipY - 50, cx + 30, hipY + 6);
+    bg.addColorStop(0, skinLight); bg.addColorStop(0.5, skin); bg.addColorStop(1, skinDark);
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.moveTo(cx - 30, hipY - 46);
+    ctx.quadraticCurveTo(cx - 36, hipY - 18, cx - 22, hipY + 4);
+    ctx.lineTo(cx + 22, hipY + 4);
+    ctx.quadraticCurveTo(cx + 36, hipY - 18, cx + 30, hipY - 46);
+    ctx.quadraticCurveTo(cx, hipY - 58, cx - 30, hipY - 46);
+    ctx.closePath(); ctx.fill();
+    // عضلات
+    ctx.strokeStyle = 'rgba(120,64,34,0.45)'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(cx - 16, hipY - 34); ctx.quadraticCurveTo(cx, hipY - 28, cx + 16, hipY - 34); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, hipY - 26); ctx.lineTo(cx, hipY - 8); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx - 14, hipY - 14); ctx.lineTo(cx + 14, hipY - 14); ctx.stroke();
+    // حزام
+    ctx.fillStyle = '#4a3320';
+    ctx.fillRect(cx - 24, hipY - 4, 48, 13);
+    ctx.fillStyle = gold;
+    ctx.beginPath(); ctx.arc(cx, hipY + 2, 7, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#8a6510'; ctx.lineWidth = 1.6; ctx.stroke();
+
+    /* درع كتف */
+    const pad = (px, py, s) => {
+      ctx.save(); ctx.translate(px, py); ctx.scale(s, s);
+      const g = ctx.createLinearGradient(-16, -12, 16, 14);
+      g.addColorStop(0, '#cfd8e0'); g.addColorStop(0.5, steel); g.addColorStop(1, steelDark);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(-18, -6); ctx.quadraticCurveTo(-14, -20, 0, -20);
+      ctx.quadraticCurveTo(16, -20, 18, -4);
+      ctx.quadraticCurveTo(10, 12, 0, 14);
+      ctx.quadraticCurveTo(-12, 12, -18, -6);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#39434d'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = gold;
+      ctx.beginPath(); ctx.arc(0, -4, 4, 0, TAU); ctx.fill();
+      ctx.restore();
+    };
+
+    /* ذراع المطرقة (الشمال) */
+    const shx = cx - 28, shy = hipY - 40;
+    const ex = shx + Math.sin(armA) * 26, ey = shy + Math.cos(armA) * 26;
+    const hx = ex + Math.sin(armA + 0.5) * 24, hy = ey + Math.cos(armA + 0.5) * 24;
+    limb(ctx, shx, shy, ex, ey, 15, skin);
+    limb(ctx, ex, ey, hx, hy, 13, skinDark);
+    joint(ctx, ex, ey, 8, skinLight);
+
+    /* المطرقة */
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.rotate((p.hammer || 0) + (armA * 0.55) - 0.9);
+    ctx.fillStyle = '#6b4a2a';
+    ctx.fillRect(-3.5, -6, 7, 58);
+    ctx.fillStyle = '#8a5f34';
+    ctx.fillRect(-2, -6, 2.4, 58);
+    const hg = ctx.createLinearGradient(-22, -26, 22, -8);
+    hg.addColorStop(0, '#cfd8e0'); hg.addColorStop(0.55, steel); hg.addColorStop(1, '#4d5a66');
+    ctx.fillStyle = hg;
+    ctx.beginPath();
+    ctx.moveTo(-21, -30); ctx.lineTo(21, -30); ctx.lineTo(25, -12); ctx.lineTo(-25, -12);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#2f3941'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = gold;
+    ctx.fillRect(-21, -26, 42, 4);
+    ctx.restore();
+
+    pad(shx - 2, shy - 2, 1.05);
+
+    /* ذراع التانية */
+    const shx2 = cx + 28, shy2 = hipY - 40;
+    const ex2 = shx2 + Math.sin(armB) * 22, ey2 = shy2 + Math.cos(armB) * 24;
+    limb(ctx, shx2, shy2, ex2, ey2, 15, skinDark);
+    joint(ctx, ex2, ey2, 8, skin);
+    pad(shx2 + 2, shy2 - 2, 1.05);
+
+    /* رقبة + راس */
+    const headY = hipY - 66 + bob;
+    limb(ctx, cx, hipY - 48, cx, headY + 12, 20, skin);
+    ctx.fillStyle = skin;
+    ctx.beginPath(); ctx.ellipse(cx, headY, 19, 20, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = skinLight;
+    ctx.beginPath(); ctx.ellipse(cx - 5, headY - 4, 10, 11, -0.3, 0, TAU); ctx.fill();
+    // دقن
+    ctx.fillStyle = '#d9a05a';
+    ctx.beginPath();
+    ctx.moveTo(cx - 17, headY + 4);
+    ctx.quadraticCurveTo(cx - 15, headY + 28, cx, headY + 30);
+    ctx.quadraticCurveTo(cx + 15, headY + 28, cx + 17, headY + 4);
+    ctx.quadraticCurveTo(cx, headY + 16, cx - 17, headY + 4);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#b47f3f';
+    ctx.beginPath();
+    ctx.moveTo(cx - 9, headY + 12);
+    ctx.quadraticCurveTo(cx, headY + 26, cx + 9, headY + 12);
+    ctx.quadraticCurveTo(cx, headY + 18, cx - 9, headY + 12);
+    ctx.fill();
+    // عينين
+    ctx.fillStyle = '#2b1b10';
+    ctx.beginPath(); ctx.arc(cx - 7, headY - 3, 2.4, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 7, headY - 3, 2.4, 0, TAU); ctx.fill();
+    // حواج
+    ctx.strokeStyle = '#8a5a2a'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(cx - 12, headY - 9); ctx.lineTo(cx - 3, headY - 7); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx + 12, headY - 9); ctx.lineTo(cx + 3, headY - 7); ctx.stroke();
+
+    /* تاج */
+    const cwy = headY - 20;
+    const tg = ctx.createLinearGradient(cx - 20, cwy - 12, cx + 20, cwy + 6);
+    tg.addColorStop(0, '#ffe28a'); tg.addColorStop(0.5, gold); tg.addColorStop(1, '#b78413');
+    ctx.fillStyle = tg;
+    ctx.beginPath();
+    ctx.moveTo(cx - 20, cwy + 4);
+    ctx.lineTo(cx - 20, cwy - 8);
+    ctx.lineTo(cx - 11, cwy + 1);
+    ctx.lineTo(cx - 4, cwy - 12);
+    ctx.lineTo(cx + 4, cwy + 1);
+    ctx.lineTo(cx + 12, cwy - 10);
+    ctx.lineTo(cx + 20, cwy + 2);
+    ctx.lineTo(cx + 20, cwy + 4);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#8a6510'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = '#c0392b';
+    ctx.beginPath(); ctx.arc(cx, cwy + 1, 3.2, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#7fe3ff';
+    ctx.beginPath(); ctx.arc(cx - 13, cwy - 1, 2.4, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 13, cwy - 1, 2.4, 0, TAU); ctx.fill();
+
+    ctx.restore();
+    return c;
+  }
+
+  /* ===========================================================
+     التنين الطائر — وحدة الجو
+     =========================================================== */
+  function dragonFrame(p) {
+    const W = 190, H = 158, c = cv(W, H), ctx = c.getContext('2d');
+    const cx = W / 2, cy = 74 + (p.bob || 0);
+    const flap = p.wing == null ? 0.5 : p.wing;          // 0 = مضموم، 1 = مفتوح
+    const dark = '#1f4a3c', mid = '#2e6b52', light = '#479372', belly = '#9ad6a8';
+
+    ctx.save();
+    if (p.tilt) { ctx.translate(cx, cy); ctx.rotate(p.tilt); ctx.translate(-cx, -cy); }
+    if (p.alpha != null) ctx.globalAlpha = p.alpha;
+
+    /* الجناح البعيد */
+    const wing = (side, alphaK, scaleK) => {
+      ctx.save();
+      ctx.globalAlpha = (ctx.globalAlpha) * alphaK;
+      ctx.translate(cx + side * 6, cy - 6);
+      ctx.rotate(side * (0.25 + flap * 0.9) * 0.75);
+      ctx.scale(side * scaleK, scaleK);
+      const wg = ctx.createLinearGradient(0, -20, 70, 26);
+      wg.addColorStop(0, mid); wg.addColorStop(0.6, dark); wg.addColorStop(1, '#16362c');
+      ctx.fillStyle = wg;
+      ctx.beginPath();
+      ctx.moveTo(0, -4);
+      ctx.quadraticCurveTo(34, -46 - flap * 16, 74, -22 - flap * 26);
+      ctx.quadraticCurveTo(58, -4, 62, 16 + flap * 4);
+      ctx.quadraticCurveTo(38, 4, 22, 14);
+      ctx.quadraticCurveTo(12, 8, 0, 10);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#0f2a22'; ctx.lineWidth = 2; ctx.stroke();
+      // عروق الجناح
+      ctx.strokeStyle = 'rgba(140,200,170,0.35)'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(4, 0); ctx.lineTo(66, -18 - flap * 22); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(6, 4); ctx.lineTo(60, 12 + flap * 3); ctx.stroke();
+      ctx.restore();
+    };
+    wing(-1, 0.75, 0.92);
+
+    /* الديل */
+    ctx.strokeStyle = mid; ctx.lineWidth = 13; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx + 24, cy + 14);
+    ctx.quadraticCurveTo(cx + 58, cy + 20, cx + 74, cy - 2);
+    ctx.stroke();
+    ctx.fillStyle = dark;
+    ctx.beginPath();
+    ctx.moveTo(cx + 74, cy - 2);
+    ctx.lineTo(cx + 92, cy - 12);
+    ctx.lineTo(cx + 86, cy + 4);
+    ctx.lineTo(cx + 94, cy + 8);
+    ctx.lineTo(cx + 72, cy + 10);
+    ctx.closePath(); ctx.fill();
+
+    /* جسم */
+    const bg = ctx.createLinearGradient(cx - 20, cy - 24, cx + 20, cy + 26);
+    bg.addColorStop(0, light); bg.addColorStop(0.45, mid); bg.addColorStop(1, dark);
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.ellipse(cx, cy + 4, 34, 22, -0.12, 0, TAU); ctx.fill();
+    // بطن
+    ctx.fillStyle = belly;
+    ctx.beginPath(); ctx.ellipse(cx + 2, cy + 12, 24, 11, -0.1, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(40,80,60,0.35)'; ctx.lineWidth = 1.4;
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(cx + i * 9, cy + 4);
+      ctx.lineTo(cx + i * 9 + 1, cy + 20);
+      ctx.stroke();
+    }
+
+    /* رقبة + راس */
+    ctx.strokeStyle = mid; ctx.lineWidth = 17;
+    ctx.beginPath();
+    ctx.moveTo(cx - 20, cy - 4);
+    ctx.quadraticCurveTo(cx - 40, cy - 22, cx - 50, cy - 30);
+    ctx.stroke();
+    ctx.fillStyle = mid;
+    ctx.beginPath(); ctx.ellipse(cx - 58, cy - 34, 19, 14, -0.35, 0, TAU); ctx.fill();
+    // خطم
+    ctx.fillStyle = light;
+    ctx.beginPath();
+    ctx.moveTo(cx - 70, cy - 38);
+    ctx.quadraticCurveTo(cx - 88, cy - 34, cx - 86, cy - 26);
+    ctx.quadraticCurveTo(cx - 74, cy - 24, cx - 66, cy - 30);
+    ctx.closePath(); ctx.fill();
+    // قرون
+    ctx.fillStyle = '#e8e2cf';
+    ctx.beginPath();
+    ctx.moveTo(cx - 52, cy - 44); ctx.quadraticCurveTo(cx - 46, cy - 62, cx - 34, cy - 58);
+    ctx.quadraticCurveTo(cx - 44, cy - 52, cx - 46, cy - 42); ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx - 62, cy - 44); ctx.quadraticCurveTo(cx - 60, cy - 60, cx - 50, cy - 58);
+    ctx.quadraticCurveTo(cx - 56, cy - 50, cx - 56, cy - 42); ctx.closePath(); ctx.fill();
+    // عين
+    ctx.fillStyle = '#ffcf4a';
+    ctx.beginPath(); ctx.arc(cx - 62, cy - 37, 3.6, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#3a1a00';
+    ctx.beginPath(); ctx.arc(cx - 62.6, cy - 37, 1.5, 0, TAU); ctx.fill();
+    // فم ونار
+    if (p.mouth) {
+      ctx.fillStyle = '#5a1408';
+      ctx.beginPath(); ctx.ellipse(cx - 82, cy - 27, 9, 5, -0.2, 0, TAU); ctx.fill();
+      const fg = ctx.createRadialGradient(cx - 92, cy - 26, 2, cx - 92, cy - 26, 22);
+      fg.addColorStop(0, 'rgba(255,244,190,0.95)');
+      fg.addColorStop(0.4, 'rgba(255,160,50,0.85)');
+      fg.addColorStop(1, 'rgba(220,60,10,0)');
+      ctx.fillStyle = fg;
+      ctx.beginPath(); ctx.arc(cx - 96, cy - 26, 20, 0, TAU); ctx.fill();
+    } else {
+      ctx.strokeStyle = '#123028'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cx - 84, cy - 28); ctx.lineTo(cx - 70, cy - 27); ctx.stroke();
+    }
+
+    /* الجناح القريب */
+    wing(1, 1, 1);
+
+    ctx.restore();
+    return c;
+  }
+
+  /* ===========================================================
+     تسجيل تيكستشرات المرحلة ٥
+     =========================================================== */
+  function register(scene) {
+    const add = (key, canvas) => { if (!scene.textures.exists(key)) scene.textures.addCanvas(key, canvas); };
+    const frames = { hero: {}, dragon: {} };
+    const store = (type, mode, arr) => {
+      frames[type][mode] = [];
+      arr.forEach((canvas, i) => {
+        const key = type + '_' + mode + '_' + i;
+        add(key, canvas);
+        frames[type][mode].push(key);
+      });
+    };
+
+    /* البطل */
+    const hRun = [];
+    for (let i = 0; i < 6; i++) {
+      const ph = i / 6;
+      hRun.push(heroFrame({
+        legA: Math.sin(ph * TAU) * 0.5,
+        legB: -Math.sin(ph * TAU) * 0.5,
+        bob: Math.abs(Math.sin(ph * TAU * 2)) * -2,
+        armA: 0.35 + Math.sin(ph * TAU) * 0.12,
+        armB: -0.25 - Math.sin(ph * TAU) * 0.14,
+        cape: Math.sin(ph * TAU) * 0.9,
+        hammer: 0
+      }));
+    }
+    const hAtk = [
+      heroFrame({ legA: 0.3, legB: -0.25, armA: -1.5, hammer: -0.5, bob: -3, cape: -0.6 }),
+      heroFrame({ legA: 0.4, legB: -0.3, armA: -2.3, hammer: -0.9, bob: -5, cape: -0.3 }),
+      heroFrame({ legA: 0.55, legB: -0.45, armA: 0.35, hammer: 0.9, bob: 2, cape: 1.1 }),
+      heroFrame({ legA: 0.45, legB: -0.35, armA: 0.2, hammer: 0.5, bob: 0, cape: 0.6 })
+    ];
+    const hDie = [
+      heroFrame({ tilt: 0.3, alpha: 1, armA: 0.6, cape: 0.8 }),
+      heroFrame({ tilt: 0.85, alpha: 0.95, armA: 0.9, cape: 1.2 }),
+      heroFrame({ tilt: 1.35, alpha: 0.8, armA: 1.2, cape: 1.4 }),
+      heroFrame({ tilt: 1.55, alpha: 0.55, armA: 1.4, cape: 1.5 }),
+      heroFrame({ tilt: 1.6, alpha: 0.2, armA: 1.5, cape: 1.5 })
+    ];
+    store('hero', 'run', hRun); store('hero', 'atk', hAtk); store('hero', 'die', hDie);
+
+    /* التنين */
+    const dRun = [];
+    for (let i = 0; i < 6; i++) {
+      const ph = i / 6;
+      dRun.push(dragonFrame({
+        wing: 0.5 + Math.sin(ph * TAU) * 0.5,
+        bob: Math.sin(ph * TAU) * 3.5
+      }));
+    }
+    const dAtk = [
+      dragonFrame({ wing: 0.75, mouth: true, bob: -2 }),
+      dragonFrame({ wing: 0.55, mouth: true, bob: 1 }),
+      dragonFrame({ wing: 0.85, mouth: true, bob: -1 }),
+      dragonFrame({ wing: 0.65, mouth: false, bob: 0 })
+    ];
+    const dDie = [
+      dragonFrame({ wing: 0.8, tilt: 0.25, alpha: 1 }),
+      dragonFrame({ wing: 0.6, tilt: 0.7, alpha: 0.9 }),
+      dragonFrame({ wing: 0.45, tilt: 1.2, alpha: 0.7 }),
+      dragonFrame({ wing: 0.3, tilt: 1.6, alpha: 0.45 }),
+      dragonFrame({ wing: 0.2, tilt: 1.8, alpha: 0.15 })
+    ];
+    store('dragon', 'run', dRun); store('dragon', 'atk', dAtk); store('dragon', 'die', dDie);
+
+    return frames;
+  }
+
+  return { register, heroFrame, dragonFrame };
+})();
+/* ===========================================================
    combat.js — المرحلة ٣: القتال، الأبراج، الوحدات، التدمير
    =========================================================== */
 
@@ -3519,6 +3992,9 @@ const Combat = {
     this.waveActive = false;
     this.kills = 0;
     this.frames = UnitArt.register(scene);
+    if (typeof UnitArt5 !== 'undefined') Object.assign(this.frames, UnitArt5.register(scene));
+    // حرس البطل بيستخدم رسم الفارس بحجم أصغر
+    this.frames.militia = this.frames.knight;
     Nav.init(scene);
 
     this.waveEl = document.getElementById('wave');
@@ -3582,7 +4058,7 @@ const Combat = {
     const T = COMBAT.tower[b.type];
     b.cd -= dt;
     const range = T.range * (1 + 0.06 * (b.level - 1));
-    const target = this.nearestUnit(b.spr.x, b.spr.y, range);
+    const target = this.nearestUnit(b.spr.x, b.spr.y, range, T.air !== false);
     if (!target) {
       if (b.type === 'cannon' && b.turret) {
         b.turret.rotation += Math.sin(Date.now() / 900) * 0.0008;
@@ -3594,16 +4070,48 @@ const Combat = {
     if (b.type === 'cannon' && b.turret) b.turret.setRotation(ang);
     if (b.type === 'archer' && b.turret) b.turret.setScale(target.x < b.spr.x ? -0.92 : 0.92, 0.92);
     if (b.cd <= 0) {
-      b.cd = T.rate;
+      const rageK = (b.rageUntil || 0) > this.scene.time.now ? (SPELLS.rage.towerRate || 0.6) : 1;
+      b.cd = T.rate * rageK;
       this.fireTower(b, T, target, m, ang);
     }
   },
 
-  nearestUnit(x, y, range) {
+  /* canAir=false يعني المدفع الأرضي ميقدرش يضرب الطاير */
+  nearestUnit(x, y, range, canAir) {
     let best = null, bd = range * range;
     for (const u of this.units) {
-      if (u.state === 'die') continue;
+      if (u.state === 'die' || u.side === 'ally') continue;
+      if (u.flying && canAir === false) continue;
       const dx = u.x - x, dy = (u.y - 18) - y;
+      const d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = u; }
+    }
+    return best;
+  },
+
+  enemiesAlive() {
+    let n = 0;
+    for (const u of this.units) if (u.side !== 'ally' && u.state !== 'die') n++;
+    return n;
+  },
+
+  nearestAllyUnit(x, y, range) {
+    let best = null, bd = range * range;
+    for (const u of this.units) {
+      if (u.side !== 'ally' || u.state === 'die') continue;
+      const dx = u.x - x, dy = u.y - y;
+      const d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = u; }
+    }
+    return best;
+  },
+
+  nearestEnemyUnit(x, y, range, canAir) {
+    let best = null, bd = range * range;
+    for (const u of this.units) {
+      if (u.side === 'ally' || u.state === 'die') continue;
+      if (u.flying && canAir === false) continue;
+      const dx = u.x - x, dy = u.y - y;
       const d = dx * dx + dy * dy;
       if (d < bd) { bd = d; best = u; }
     }
@@ -3743,7 +4251,7 @@ const Combat = {
 
   splashDamage(x, y, radius, dmg) {
     for (const u of this.units.slice()) {
-      if (u.state === 'die') continue;
+      if (u.state === 'die' || u.side === 'ally') continue;
       const d = Math.hypot(u.x - x, (u.spr.y - 16) - y);
       if (d < radius) {
         const k = 1 - (d / radius) * 0.55;
@@ -3812,7 +4320,8 @@ const Combat = {
     const plan = {
       knights: base.knights + extra * 2,
       giants: base.giants + extra,
-      breakers: base.breakers + extra
+      breakers: base.breakers + extra,
+      dragons: (base.dragons || 0) + Math.floor(extra / 2)
     };
     const mul = 1 + 0.22 * (this.wave - 1);
     const spots = this.spawnSpots();
@@ -3833,8 +4342,10 @@ const Combat = {
     spawnGroup('knight', plan.knights, 220);
     spawnGroup('giant', plan.giants, 420);
     spawnGroup('breaker', plan.breakers, 260);
+    spawnGroup('dragon', plan.dragons, 620);
     this.waveActive = true;
     this.kills = 0;
+    this.waveStartAt = this.scene.time.now;
     this.lostThisWave = 0;
     if (typeof Screens !== 'undefined') Screens.lost = 0;
     if (typeof Sfx !== 'undefined') Sfx.rally();
@@ -3844,6 +4355,7 @@ const Combat = {
     }
     if (this.atkBtn) { this.atkBtn.classList.add('busy'); this.atkBtn.disabled = true; }
     this.showWave('الموجة ' + this.wave, 'الأعداء جايين…');
+    if (typeof Hero !== 'undefined') Hero.onWaveStart();
     toast('الموجة ' + this.wave + ' بدأت!');
   },
 
@@ -3855,20 +4367,23 @@ const Combat = {
     return spots;
   },
 
-  spawn(type, c, r, mul) {
+  spawn(type, c, r, mul, side) {
     const st = COMBAT.unit[type];
     const w = tileToWorld(c, r);
     const tex = this.frames[type].run[0];
     const spr = this.scene.add.image(w.x, w.y, tex)
-      .setOrigin(0.5, 1).setScale(st.scale).setDepth(w.y);
+      .setOrigin(0.5, 1).setScale(st.scale).setDepth(w.y + (st.flying ? 160 : 0));
+    if (type === 'militia') spr.setTint(0xffe6bd);
     const u = {
-      type, spr, x: w.x, y: w.y, vx: 0, vy: 0,
+      type, side: side || (st.ally ? 'ally' : 'enemy'), flying: !!st.flying,
+      spr, x: w.x, y: w.y, vx: 0, vy: 0,
       hp: st.hp * (mul || 1), maxHp: st.hp * (mul || 1),
       speed: st.speed, dmg: st.dmg * (mul || 1), rate: st.rate,
       shieldLeft: st.shield || 0,
       state: 'run', mode: 'run', frame: 0, frameT: 0,
       cd: 0, path: null, pathT: 0, target: null, slot: 0,
-      kx: 0, ky: 0, stepT: 0, hpBar: null, born: this.scene.time.now
+      kx: 0, ky: 0, stepT: 0, hpBar: null, born: this.scene.time.now,
+      stunUntil: 0, rageUntil: 0, boostUntil: 0
     };
     this.units.push(u);
     this.updateWaveHud();
@@ -3936,16 +4451,15 @@ const Combat = {
     return { x: b.spr.x + dx / k, y: b.spr.y + dy / k };
   },
 
-  tickUnit(u, dt) {
-    // أنيميشن
+  animUnit(u, dt) {
     u.frameT += dt;
     const rate = u.mode === 'run' ? 90 : u.mode === 'die' ? 140 : 110;
     if (u.frameT >= rate) {
       u.frameT = 0;
-      const arr = this.frames[u.type][u.mode];
+      const arr = this.frames[u.type][u.mode] || this.frames[u.type].run;
       if (u.mode === 'die') {
         if (u.frame < arr.length - 1) u.frame++;
-        else { this.removeUnit(u); return; }
+        else { this.removeUnit(u); return false; }
       } else if (u.mode === 'atk') {
         if (u.frame < arr.length - 1) u.frame++;
         else { u.mode = 'run'; u.frame = 0; }
@@ -3954,7 +4468,28 @@ const Combat = {
       }
       u.spr.setTexture(this.frames[u.type][u.mode][u.frame]);
     }
+    return true;
+  },
+
+  tickUnit(u, dt) {
+    if (!this.animUnit(u, dt)) return;
     if (u.state === 'die') { this.placeUnit(u); return; }
+    if (u.side === 'ally') { this.tickAlly(u, dt); return; }
+
+    // شلل الصاعقة
+    if (u.stunUntil && this.scene.time.now < u.stunUntil) {
+      if (Math.random() < 0.07) {
+        const z = this.scene.add.image(u.x + Art.rnd(-16, 16), u.y - Art.rnd(20, 60), 'spark')
+          .setDepth(u.y + 2).setTint(0xbfe4ff).setScale(Art.rnd(0.4, 0.8)).setBlendMode('ADD');
+        this.scene.tweens.add({ targets: z, alpha: 0, duration: 300, onComplete: () => z.destroy() });
+      }
+      this.placeUnit(u);
+      return;
+    }
+
+    // لو فيه بطل أو حرس قريب، قاتله الأول
+    const foeAlly = this.nearestAllyUnit(u.x, u.y, 80);
+    if (foeAlly) { this.fightAlly(u, foeAlly, dt); this.placeUnit(u); return; }
 
     // هدف
     if (!u.target || u.target.dead) {
@@ -3997,12 +4532,13 @@ const Combat = {
 
     // حركة
     u.pathT -= dt;
-    if (!u.path || u.pathT <= 0) {
+    if (u.flying) u.path = null;
+    if (!u.flying && (!u.path || u.pathT <= 0)) {
       const slot = this.slotTile(u.target, u.slot);
       const from = this.unitTile(u);
       u.path = slot ? Nav.findPath(from.c, from.r, slot.c, slot.r) : null;
       u.pathT = 900;
-      if (!u.path && u.type !== 'breaker') {
+      if (!u.flying && !u.path && u.type !== 'breaker') {
         // الطريق مسدود: اكسر السور
         const walls = this.scene.placed.filter(b => !b.dead && b.type === 'wall');
         if (walls.length) {
@@ -4034,8 +4570,8 @@ const Combat = {
     let vx = (dx / d) * u.speed, vy = (dy / d) * u.speed;
 
     // تباعد بين الجنود (مفيش تجمّع فوق بعض)
-    for (const o of this.units) {
-      if (o === u || o.state === 'die') continue;
+    if (!u.flying) for (const o of this.units) {
+      if (o === u || o.state === 'die' || o.flying) continue;
       const ox = u.x - o.x, oy = u.y - o.y;
       const od = Math.hypot(ox, oy);
       const minD = (u.type === 'giant' || o.type === 'giant') ? 46 : 28;
@@ -4076,10 +4612,79 @@ const Combat = {
 
   placeUnit(u) {
     u.spr.setPosition(u.x, u.y);
-    u.spr.setDepth(u.y);
+    u.spr.setDepth(u.y + (u.flying ? 170 : 0));
     if (u.hpBar) {
       u.hpBar.setPosition(u.x, u.y - 74 * Math.abs(u.spr.scaleY));
-      u.hpBar.setDepth(u.y + 0.6);
+      u.hpBar.setDepth(u.y + 0.6 + (u.flying ? 170 : 0));
+    }
+  },
+
+  /* قتال البطل/الحرس ضد الأعداء */
+  tickAlly(u, dt) {
+    const now = this.scene.time.now;
+    if (u.stunUntil && now < u.stunUntil) { this.placeUnit(u); return; }
+    const raging = (u.rageUntil || 0) > now;
+    const boost = (u.boostUntil || 0) > now ? HERO.boost : 1;
+    const rm = raging ? SPELLS.rage.mult : 1;
+    const foe = this.nearestEnemyUnit(u.x, u.y, 1500, false);
+    if (!foe) {
+      u.mode = 'run';
+      u.target = null;
+      this.placeUnit(u);
+      return;
+    }
+    u.target = foe;
+    const dx = foe.x - u.x, dy = foe.y - u.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const reach = u.type === 'hero' ? 52 : 34;
+    if (d <= reach) {
+      u.mode = 'atk';
+      u.cd -= dt;
+      if (u.cd <= 0) {
+        u.cd = u.rate / rm;
+        this.damageUnit(foe, u.dmg * rm, u.x, u.y);
+        if (typeof Sfx !== 'undefined') (u.type === 'hero' ? Sfx.hammer() : Sfx.sword());
+        const spark = this.scene.add.particles(foe.x, foe.y - 26, 'spark', {
+          lifespan: 300, speed: { min: 50, max: 150 }, gravityY: 180,
+          scale: { start: 0.7, end: 0 }, quantity: u.type === 'hero' ? 8 : 4, emitting: false, blendMode: 'ADD'
+        }).setDepth(foe.y + 3);
+        spark.explode(u.type === 'hero' ? 8 : 4);
+        this.scene.time.delayedCall(600, () => spark.destroy());
+        if (u.type === 'hero') {
+          this.scene.cameras.main.shake(110, 0.0028);
+          if (typeof Juice !== 'undefined') Juice.hitStop(30, 0.5);
+        }
+      }
+    } else {
+      const sp = u.speed * boost * (raging ? 1.35 : 1);
+      let vx = (dx / d) * sp, vy = (dy / d) * sp;
+      // تباعد بسيط بين البطل وحرسه
+      for (const o of this.units) {
+        if (o === u || o.side !== 'ally' || o.state === 'die') continue;
+        const ox = u.x - o.x, oy = u.y - o.y;
+        const od = Math.hypot(ox, oy);
+        if (od > 0.1 && od < 30) { vx += (ox / od) * 26; vy += (oy / od) * 26; }
+      }
+      u.x += vx * dt / 1000;
+      u.y += vy * dt / 1000;
+      u.vx = vx / 1000; u.vy = vy / 1000;
+      if (Math.abs(dx) > 3) u.spr.setScale(Math.abs(u.spr.scaleX) * (dx < 0 ? -1 : 1), Math.abs(u.spr.scaleY));
+      u.mode = 'run';
+    }
+    this.placeUnit(u);
+  },
+
+  /* العدو بيدافع عن نفسه ضد البطل */
+  fightAlly(u, ally, dt) {
+    u.mode = 'atk';
+    u.cd -= dt;
+    if (u.cd <= 0) {
+      u.cd = u.rate || 900;
+      this.damageUnit(ally, u.dmg, u.x, u.y);
+      if (typeof Sfx !== 'undefined') Sfx.sword();
+    }
+    if (Math.abs(ally.x - u.x) > 3) {
+      u.spr.setScale(Math.abs(u.spr.scaleX) * (ally.x < u.x ? -1 : 1), Math.abs(u.spr.scaleY));
     }
   },
 
@@ -4128,8 +4733,12 @@ const Combat = {
     u.state = 'die'; u.mode = 'die'; u.frame = 0; u.frameT = 0;
     u.path = null;
     if (u.hpBar) { u.hpBar.destroy(); u.hpBar = null; }
-    this.kills++;
-    this.totalKills = (this.totalKills || 0) + 1;
+    if (u.side === 'ally') {
+      if (u.isHero && typeof Hero !== 'undefined') Hero.onDeath();
+    } else {
+      this.kills++;
+      this.totalKills = (this.totalKills || 0) + 1;
+    }
     this.updateWaveHud();
     // دم/غبار
     const puff = this.scene.add.particles(u.x, u.y - 10, 'dust', {
@@ -4145,7 +4754,7 @@ const Combat = {
     if (u.hpBar) u.hpBar.destroy();
     const i = this.units.indexOf(u);
     if (i >= 0) this.units.splice(i, 1);
-    if (!this.units.length && this.waveActive) this.waveCleared();
+    if (!this.enemiesAlive() && this.waveActive) this.waveCleared();
   },
 
   breakerBoom(u) {
@@ -4321,9 +4930,9 @@ const Combat = {
   /* ================= الموجات ================= */
   updateWaveHud() {
     if (!this.waveActive) return;
-    const alive = this.units.filter(u => u.state !== 'die').length;
+    const alive = this.enemiesAlive();
     this.showWave('الموجة ' + this.wave, alive + ' عدو متبقّي');
-    if (!alive && !this.units.length) this.waveCleared();
+    if (!alive && this.scene.time.now - (this.waveStartAt || 0) > 1500) this.waveCleared();
   },
 
   showWave(title, sub) {
@@ -4346,6 +4955,445 @@ const Combat = {
     toast('الموجة ' + this.wave + ' اتصدّت! اضغط هجوم للموجة الجاية');
     if (typeof Juice !== 'undefined') { Juice.banner('الموجة اتصدّت', '#b6ffc4'); Juice.shake(180, 0.004); }
     if (typeof Screens !== 'undefined' && Screens.started) Screens.battleEnd('victory');
+  }
+};
+/* ===========================================================
+   spells.js — المرحلة ٥: تعويذات السحر
+   صاعقة (ضرر + شلل)، دائرة شفاء، وتعويذة غضب.
+   اللاعب يضغط زر التعويذة وبعدها يضغط مكانها على الخريطة.
+   =========================================================== */
+const Spells = {
+  COLORS: { lightning: 0x9fd8ff, heal: 0x6ef08a, rage: 0xb47cff },
+
+  init(scene) {
+    this.scene = scene;
+    this.aiming = null;
+    this.cd = { lightning: 0, heal: 0, rage: 0 };
+    this.auras = [];
+    this.btns = {};
+
+    document.querySelectorAll('.spell').forEach(btn => {
+      const key = btn.dataset.spell;
+      if (!key) return;
+      this.btns[key] = btn;
+      btn.addEventListener('click', (e) => { e.preventDefault(); this.aim(key); });
+    });
+
+    this.preview = scene.add.graphics().setDepth(30000).setVisible(false);
+    this.chip = document.getElementById('chip-mode');
+  },
+
+  /* ---------- اختيار التعويذة ---------- */
+  aim(key) {
+    if (!this.cd || !SPELLS[key]) return;
+    if (typeof Sfx !== 'undefined') Sfx.click();
+    if (!Combat.waveActive) { toast('التعويذات بتشتغل وقت الهجوم بس'); return; }
+    if (this.cd[key] > 0) { toast(SPELLS[key].name + ' لسه بتتجهّز'); return; }
+    if (this.aiming === key) { this.stopAim(); return; }
+
+    this.aiming = key;
+    const d = SPELLS[key], col = this.COLORS[key];
+    this.preview.clear();
+    this.preview.fillStyle(col, 0.15);
+    this.preview.lineStyle(3, col, 0.9);
+    this.preview.fillEllipse(0, 0, d.radius * 2, d.radius);
+    this.preview.strokeEllipse(0, 0, d.radius * 2, d.radius);
+    this.preview.lineStyle(1.5, 0xffffff, 0.5);
+    this.preview.strokeEllipse(0, 0, d.radius * 1.3, d.radius * 0.65);
+    this.preview.setVisible(true);
+    if (this.chip) this.chip.textContent = 'تحديد التعويذة';
+    Object.keys(this.btns).forEach(k => this.btns[k].classList.toggle('aiming', k === key));
+    toast(key === 'lightning' ? 'اضغط على الأرض عشان تنزّل الصاعقة'
+      : key === 'heal' ? 'اضغط مكان دائرة الشفاء' : 'اضغط مكان دائرة الغضب');
+  },
+
+  stopAim() {
+    this.aiming = null;
+    if (this.preview) this.preview.setVisible(false);
+    if (this.chip) this.chip.textContent = 'استكشاف';
+    Object.keys(this.btns).forEach(k => this.btns[k].classList.remove('aiming'));
+  },
+
+  /* ---------- تنفيذ التعويذة على الخريطة ---------- */
+  castAt(wx, wy) {
+    const key = this.aiming;
+    if (!key) return false;
+    const d = SPELLS[key];
+    this.stopAim();
+    if (this.cd[key] > 0) return false;
+    this.cd[key] = d.cd;
+    if (key === 'lightning') this.lightning(wx, wy);
+    else this.aura(key, wx, wy);
+    return true;
+  },
+
+  /* ---------- الصاعقة ---------- */
+  lightning(x, y) {
+    const d = SPELLS.lightning;
+    const scene = this.scene;
+    const topY = y - 760;
+
+    // شعاع متعرج
+    const bolt = scene.add.graphics().setDepth(31000);
+    const drawBolt = (width, color, alphaK) => {
+      bolt.lineStyle(width, color, alphaK);
+      let px = x + Art.rnd(-14, 14), py = topY;
+      bolt.beginPath();
+      bolt.moveTo(px, py);
+      const seg = 11;
+      for (let i = 1; i <= seg; i++) {
+        const t = i / seg;
+        px = x + (1 - t) * Art.rnd(-26, 26) + Art.rnd(-9, 9);
+        py = topY + (y - topY) * t;
+        bolt.lineTo(px, py);
+      }
+      bolt.strokePath();
+    };
+    drawBolt(16, 0x6fb9ff, 0.35);
+    drawBolt(6, 0xdff2ff, 1);
+    drawBolt(2.5, 0xffffff, 1);
+    // فرع صغير
+    bolt.lineStyle(3, 0xcbe8ff, 0.85);
+    bolt.beginPath();
+    bolt.moveTo(x + Art.rnd(-12, 12), topY + (y - topY) * 0.45);
+    bolt.lineTo(x + Art.rnd(-60, 60), topY + (y - topY) * 0.62);
+    bolt.strokePath();
+
+    scene.tweens.add({ targets: bolt, alpha: 0, duration: 420, delay: 130, onComplete: () => bolt.destroy() });
+
+    // وميض
+    const flash = scene.add.image(x, y - 10, 'glow')
+      .setDepth(30900).setTint(0xbfe4ff).setBlendMode('ADD').setAlpha(0.95).setScale(3.4);
+    scene.tweens.add({ targets: flash, scale: 7, alpha: 0, duration: 520, onComplete: () => flash.destroy() });
+    const core = scene.add.image(x, y - 6, 'glow')
+      .setDepth(30901).setBlendMode('ADD').setAlpha(1).setScale(1.2);
+    scene.tweens.add({ targets: core, scale: 2.6, alpha: 0, duration: 260, onComplete: () => core.destroy() });
+
+    // انفجار وأرض محروقة
+    Combat.explosion(x, y - 6, 1.5, true);
+    Combat.scorch(x, y);
+    scene.cameras.main.shake(340, 0.013);
+    if (typeof Sfx !== 'undefined') Sfx.thunder();
+    if (typeof Juice !== 'undefined') { Juice.hitStop(110, 0.05); Juice.shake(340, 0.013); }
+
+    // ضرر وشلل
+    const now = scene.time.now;
+    let hits = 0;
+    for (const u of Combat.units.slice()) {
+      if (u.side === 'ally' || u.state === 'die') continue;
+      const dist = Math.hypot(u.x - x, (u.spr.y - 18) - y);
+      if (dist > d.radius) continue;
+      hits++;
+      const k = 1 - (dist / d.radius) * 0.45;
+      Combat.damageUnit(u, d.dmg * k, x, y);
+      if (u.state !== 'die') u.stunUntil = now + d.stun;
+    }
+    if (typeof Juice !== 'undefined') Juice.banner('صاعقة!', '#bfe4ff');
+    toast(hits ? 'الصاعقة ضربت ' + hits + ' عدو' : 'الصاعقة نزلت');
+  },
+
+  /* ---------- دوائر الشفاء والغضب ---------- */
+  aura(key, x, y) {
+    const d = SPELLS[key];
+    const scene = this.scene;
+    const col = this.COLORS[key];
+    const now = scene.time.now;
+
+    const g = scene.add.graphics().setDepth(-7000);
+    const paint = () => {
+      g.clear();
+      g.fillStyle(col, key === 'heal' ? 0.26 : 0.3);
+      g.fillEllipse(0, 0, d.radius * 2, d.radius);
+      g.lineStyle(5, col, 0.95);
+      g.strokeEllipse(0, 0, d.radius * 2, d.radius);
+      g.lineStyle(2.5, 0xffffff, 0.45);
+      g.strokeEllipse(0, 0, d.radius * 1.35, d.radius * 0.68);
+      g.lineStyle(2, col, 0.55);
+      g.strokeEllipse(0, 0, d.radius * 0.7, d.radius * 0.35);
+    };
+    paint();
+    g.setPosition(x, y);
+
+    // جزيئات الهالة
+    const em = scene.add.particles(x, y, 'spark', {
+      lifespan: { min: 700, max: 1400 },
+      x: { min: -d.radius * 0.85, max: d.radius * 0.85 },
+      y: { min: -d.radius * 0.24, max: d.radius * 0.24 },
+      speedY: { min: -46, max: -14 },
+      speedX: { min: -12, max: 12 },
+      scale: { start: 0.7, end: 0 },
+      alpha: { start: 0.9, end: 0 },
+      tint: col,
+      quantity: 2,
+      frequency: 55,
+      blendMode: 'ADD'
+    }).setDepth(-6900);
+
+    // حلقة بتتوسّع عند الرمي
+    const ring = scene.add.image(x, y, 'glow')
+      .setDepth(-6950).setTint(col).setBlendMode('ADD').setAlpha(0.9).setScale(0.6);
+    scene.tweens.add({ targets: ring, scale: d.radius / 70, alpha: 0, duration: 620, onComplete: () => ring.destroy() });
+
+    this.auras.push({ key, x, y, gfx: g, em, until: now + d.dur, seed: Math.random() * 6 });
+    if (typeof Sfx !== 'undefined') (key === 'heal' ? Sfx.heal() : Sfx.rage());
+    if (typeof Juice !== 'undefined') {
+      Juice.banner(key === 'heal' ? 'دائرة شفاء' : 'تعويذة غضب', key === 'heal' ? '#9dfd9d' : '#d8b6ff');
+      Juice.shake(140, 0.002);
+    }
+    toast(key === 'heal' ? 'دائرة الشفاء اتفعّلت' : 'تعويذة الغضب اتفعّلت');
+  },
+
+  /* ---------- التحديث ---------- */
+  tick(dt) {
+    if (!this.scene) return;
+    const now = this.scene.time.now;
+
+    // تبريد الأزرار
+    let anyCooling = false;
+    Object.keys(this.cd).forEach(k => {
+      if (this.cd[k] > 0) { this.cd[k] = Math.max(0, this.cd[k] - dt); anyCooling = true; }
+      const btn = this.btns[k];
+      if (!btn) return;
+      const d = SPELLS[k];
+      const pct = this.cd[k] > 0 ? this.cd[k] / d.cd : 0;
+      btn.style.setProperty('--cool', pct.toFixed(3));
+      const label = btn.querySelector('.sp-cd');
+      if (label) label.textContent = this.cd[k] > 0 ? Math.ceil(this.cd[k] / 1000) + 'ث' : '';
+      btn.classList.toggle('off', !Combat.waveActive || this.cd[k] > 0);
+    });
+    if (!Combat.waveActive && this.aiming) this.stopAim();
+
+    // معاينة مكان التعويذة
+    if (this.aiming) {
+      const p = this.scene.input.activePointer;
+      this.preview.setPosition(p.worldX, p.worldY);
+      this.preview.setVisible(true);
+    }
+
+    // تأثير الدوائر
+    for (let i = this.auras.length - 1; i >= 0; i--) {
+      const a = this.auras[i];
+      if (now >= a.until) {
+        a.gfx.destroy();
+        a.em.destroy();
+        this.auras.splice(i, 1);
+        continue;
+      }
+      a.gfx.setAlpha(0.72 + Math.sin(now / 200 + a.seed) * 0.22);
+      if (a.key === 'heal') this.applyHeal(a, dt);
+      else this.applyRage(a, now);
+    }
+  },
+
+  applyHeal(a, dt) {
+    const d = SPELLS.heal;
+    const r2 = d.radius * d.radius;
+    for (const u of Combat.units) {
+      if (u.side !== 'ally' || u.state === 'die') continue;
+      const dx = u.x - a.x, dy = (u.y - a.y) * 2;
+      if (dx * dx + dy * dy > r2) continue;
+      if (u.hp >= u.maxHp) continue;
+      const before = u.hp;
+      u.hp = Math.min(u.maxHp, u.hp + d.hps * dt / 1000);
+      if (u.hpBar) Combat.updateUnitHpBar(u);
+      if (u.hp - before > 3 && Math.random() < 0.25 && typeof Juice !== 'undefined') {
+        Juice.damage(u.x + Art.rnd(-8, 8), u.y - 62, Math.round(u.hp - before), 'heal');
+      }
+    }
+    // بترمّم المباني اللي جوه الدايرة
+    for (const b of this.scene.placed) {
+      if (b.dead || b.hp >= b.maxHp) continue;
+      const dx = b.spr.x - a.x, dy = (b.spr.y - a.y) * 2;
+      if (dx * dx + dy * dy > r2) continue;
+      b.hp = Math.min(b.maxHp, b.hp + d.repair * dt / 1000);
+      if (b.hpBar) Combat.updateHpBar(b);
+    }
+  },
+
+  applyRage(a, now) {
+    const d = SPELLS.rage;
+    const r2 = d.radius * d.radius;
+    for (const u of Combat.units) {
+      if (u.side !== 'ally' || u.state === 'die') continue;
+      const dx = u.x - a.x, dy = (u.y - a.y) * 2;
+      if (dx * dx + dy * dy > r2) continue;
+      u.rageUntil = now + 320;
+    }
+    // الأبراج كمان بتضرب أسرع جوه دايرة الغضب
+    for (const b of this.scene.placed) {
+      if (b.dead || !COMBAT.tower[b.type]) continue;
+      const dx = b.spr.x - a.x, dy = (b.spr.y - a.y) * 2;
+      if (dx * dx + dy * dy > r2) continue;
+      b.rageUntil = now + 320;
+    }
+  }
+};
+/* ===========================================================
+   hero.js — المرحلة ٥: بطل القرية (الملك البربري)
+   بينزل المعركة مع كل موجة، بيقاتل الجنود، وله قدرة خاصة:
+   صرخة بتستدعي حرس وبتزوّد سرعته.
+   =========================================================== */
+const Hero = {
+  init(scene) {
+    this.scene = scene;
+    this.unit = null;
+    this.cd = 0;
+    this.hud = document.getElementById('hero-hud');
+    this.fill = document.getElementById('hero-hp-fill');
+    this.hpText = document.getElementById('hero-hp-text');
+    this.btn = document.getElementById('hero-ability');
+    this.btnCd = document.getElementById('hero-ability-cd');
+    if (this.btn) {
+      this.btn.addEventListener('click', (e) => { e.preventDefault(); this.ability(); });
+    }
+  },
+
+  /* مكان النزول: جنب البيت الرئيسي */
+  spawnSpot() {
+    const hall = this.scene.placed.find(b => b.type === 'townhall' && !b.dead);
+    if (hall) {
+      const def = BUILDINGS.townhall;
+      const hc = hall.c0 + (def.cols - 1) / 2, hr = hall.r0 + (def.rows - 1) / 2;
+      for (let ring = 2; ring <= 6; ring++) {
+        let best = null;
+        for (let dc = -ring; dc <= ring; dc++) {
+          for (let dr = -ring; dr <= ring; dr++) {
+            if (Math.max(Math.abs(dc), Math.abs(dr)) !== ring) continue;
+            const c = Math.round(hc + dc), r = Math.round(hr + dr);
+            if (!Nav.free(c, r)) continue;
+            // نفضّل النزول قدام البيت (الجنوب) عشان البطل يبان
+            if (!best || r > best.r) best = { c, r };
+          }
+        }
+        if (best) return best;
+      }
+    }
+    const mid = { c: Math.round(MAP.cols / 2), r: Math.round(MAP.rows / 2) };
+    const f = Nav.nearestFree(mid.c, mid.r);
+    return f || mid;
+  },
+
+  alive() {
+    return !!(this.unit && this.unit.spr && this.unit.spr.active && this.unit.state !== 'die');
+  },
+
+  onWaveStart() {
+    if (this.alive()) {
+      // البطل اللي عايش بيستعيد صحته مع الموجة الجديدة
+      this.unit.hp = this.unit.maxHp;
+      if (this.unit.hpBar) Combat.updateUnitHpBar(this.unit);
+      this.showHud(true);
+      return;
+    }
+    this.spawn();
+  },
+
+  spawn() {
+    const s = this.spawnSpot();
+    const u = Combat.spawn('hero', s.c, s.r, 1, 'ally');
+    u.isHero = true;
+    u.cd = 600;
+    this.unit = u;
+    this.showHud(true);
+    // نزول البطل: غبار + هالة
+    const ring = this.scene.add.image(u.x, u.y - 6, 'glow')
+      .setDepth(u.y - 2).setTint(0xffd77a).setAlpha(0.9).setScale(0.5);
+    this.scene.tweens.add({ targets: ring, scale: 2.4, alpha: 0, duration: 620, onComplete: () => ring.destroy() });
+    const puff = this.scene.add.particles(u.x, u.y, 'dust', {
+      lifespan: 620, speed: { min: 40, max: 140 }, scale: { start: 0.6, end: 0 },
+      quantity: 14, emitting: false
+    }).setDepth(u.y + 1);
+    puff.explode(14);
+    this.scene.time.delayedCall(900, () => puff.destroy());
+    if (typeof Sfx !== 'undefined') Sfx.shout();
+    if (typeof Juice !== 'undefined') Juice.banner('البطل نزل!', '#ffd77a');
+  },
+
+  showHud(on) {
+    if (this.hud) this.hud.hidden = !on;
+    if (this.btn) this.btn.hidden = !on;
+  },
+
+  onDeath() {
+    this.showHud(false);
+    if (typeof Sfx !== 'undefined') Sfx.defeat();
+    if (typeof Juice !== 'undefined') Juice.banner('البطل وقع!', '#ff9a8a');
+    toast('البطل وقع — هيرجع مع الموجة الجاية');
+  },
+
+  tick(dt) {
+    const now = this.scene.time.now;
+    if (this.cd > 0) this.cd = Math.max(0, this.cd - dt);
+
+    if (!this.alive()) {
+      if (this.hud && !this.hud.hidden) this.showHud(false);
+      if (this.btn) this.btn.classList.add('off');
+      return;
+    }
+    const u = this.unit;
+    if (this.hud && this.hud.hidden) this.showHud(true);
+    if (this.fill) {
+      const k = Math.max(0, Math.min(1, u.hp / u.maxHp));
+      this.fill.style.width = (k * 100).toFixed(1) + '%';
+      this.fill.style.background = k > 0.6
+        ? 'linear-gradient(180deg,#7ef08f,#2fa94a)'
+        : k > 0.3 ? 'linear-gradient(180deg,#ffd979,#d99a1f)' : 'linear-gradient(180deg,#ff8d7a,#c23a24)';
+    }
+    if (this.hpText) this.hpText.textContent = Math.max(0, Math.round(u.hp)) + ' / ' + Math.round(u.maxHp);
+
+    if (this.btn) {
+      const ready = this.cd <= 0;
+      this.btn.classList.toggle('off', !ready);
+      if (this.btnCd) this.btnCd.textContent = ready ? 'صرخة' : Math.ceil(this.cd / 1000);
+    }
+    // هالة زرقا حوالين البطل وقت السرعة
+    if (u.boostUntil && now < u.boostUntil && Math.random() < 0.12) {
+      const sp = this.scene.add.image(u.x + Art.rnd(-24, 24), u.y - Art.rnd(10, 60), 'spark')
+        .setDepth(u.y + 2).setTint(0xffe08a).setScale(Art.rnd(0.4, 0.8)).setBlendMode('ADD');
+      this.scene.tweens.add({ targets: sp, alpha: 0, y: sp.y - 24, duration: 420, onComplete: () => sp.destroy() });
+    }
+  },
+
+  ability() {
+    const u = this.unit;
+    if (!this.alive()) { toast('البطل مش في المعركة'); return; }
+    if (this.cd > 0) { toast('القدرة لسه بتتجهّز'); return; }
+    this.cd = HERO.abilityCd;
+    u.boostUntil = this.scene.time.now + HERO.boostDur;
+    u.cd = 0;
+
+    // استدعاء الحرس
+    const t = worldToTile(u.x, u.y);
+    for (let i = 0; i < HERO.militia; i++) {
+      const ang = (i / HERO.militia) * Math.PI * 2;
+      const c = Math.round(t.c + Math.cos(ang) * 1.6);
+      const r = Math.round(t.r + Math.sin(ang) * 1.6);
+      const spot = Nav.nearestFree(c, r) || { c: Math.round(t.c), r: Math.round(t.r) };
+      const m = Combat.spawn('militia', spot.c, spot.r, 1, 'ally');
+      m.cd = 300;
+      const ring = this.scene.add.image(m.x, m.y - 4, 'glow')
+        .setDepth(m.y - 1).setTint(0xffe08a).setAlpha(0.85).setScale(0.35);
+      this.scene.tweens.add({ targets: ring, scale: 1.4, alpha: 0, duration: 460, onComplete: () => ring.destroy() });
+    }
+
+    // موجة صرخة
+    const shock = this.scene.add.image(u.x, u.y - 18, 'glow')
+      .setDepth(u.y + 3).setTint(0xffd77a).setAlpha(0.95).setScale(0.6).setBlendMode('ADD');
+    this.scene.tweens.add({ targets: shock, scale: 4.2, alpha: 0, duration: 620, onComplete: () => shock.destroy() });
+    const sp = this.scene.add.particles(u.x, u.y - 40, 'spark', {
+      lifespan: { min: 260, max: 620 }, speed: { min: 90, max: 260 },
+      scale: { start: 1, end: 0 }, quantity: 18, emitting: false, blendMode: 'ADD'
+    }).setDepth(u.y + 4);
+    sp.explode(18);
+    this.scene.time.delayedCall(800, () => sp.destroy());
+
+    if (typeof Sfx !== 'undefined') { Sfx.shout(); Sfx.rally(); }
+    if (typeof Juice !== 'undefined') {
+      Juice.banner('صرخة البطل!', '#ffe08a');
+      Juice.shake(260, 0.006);
+      Juice.hitStop(70, 0.25);
+    }
+    toast('البطل استدعى حرسه واشتدّ!');
   }
 };
 /* ===========================================================
