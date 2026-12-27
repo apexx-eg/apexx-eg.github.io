@@ -4390,6 +4390,7 @@ const Combat = {
   /* ================= الوحدات ================= */
   startWave() {
     if (this.waveActive) return;
+    if (typeof Campaign !== 'undefined' && Campaign.active) { toast('انت في هجوم على قرية'); return; }
     this.wave++;
     const base = COMBAT.waves[Math.min(this.wave - 1, COMBAT.waves.length - 1)];
     const extra = Math.max(0, this.wave - COMBAT.waves.length);
@@ -5796,6 +5797,10 @@ const Campaign = {
     cam.centerOn(mid.x, mid.y);
 
     if (this.bar) this.bar.hidden = false;
+    const bb = document.getElementById('buildbar');
+    if (bb) bb.classList.add('hidden');
+    if (typeof BuildSystem !== 'undefined') BuildSystem.cancel();
+    if (typeof Phase2 !== 'undefined') Phase2.deselect();
     if (this.barTitle) this.barTitle.textContent = def.name;
     this.updateBar();
     if (typeof Juice !== 'undefined') { Juice.banner(def.name, '#ffd9a0'); Juice.shake(180, 0.003); }
@@ -5862,6 +5867,8 @@ const Campaign = {
     this.aiming = null;
     Combat.raid = false;
     if (this.bar) this.bar.hidden = true;
+    const bb2 = document.getElementById('buildbar');
+    if (bb2) bb2.classList.remove('hidden');
 
     // نشيل الوحدات وقرية الغيلان
     Combat.units.slice().forEach(u => Combat.removeUnit(u));
